@@ -1,6 +1,6 @@
 # Upgrading to 4.0
 
-Cab Screen and Diesel Smoke turn themselves off on a game build they do not know, including staging2 `3c3449b46d64`, until they get their own update. Remove or disable earlier copies of a plugin before putting a new ZIP in `mods/`. Loader 4 retains the SDK v5 interface. Plugins that use game-specific data still need their own build support.
+Use Cab Screen 2.4 and Diesel Smoke 2.1.5 or later. Older versions turn themselves off on a game build they do not know, including staging2 `3c3449b46d64`. Remove or disable earlier copies of a plugin before putting a new ZIP in `mods/`. Loader 4 retains the SDK v5 interface. Plugins that use game-specific data still need their own build support.
 
 The game handles Reload, Workshop, host-provided machines and [native dependencies](OFFICIAL_MODS.md#native-dependencies). Keep each machine in one place to avoid duplicate IDs.
 
