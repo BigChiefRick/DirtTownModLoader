@@ -10,6 +10,7 @@ namespace kit::bring {
 using LogFn = void (*)(const char*, ...);
 // a game build with its own mods (kit.cpp PatchLight; id = its build id): the same, from that build's table, plus the
 // station's order and catalog for the spawner. false = not this build or its routines are not what was expected
+bool InitPosition(std::uint8_t* ib, const char* id);
 bool InitLight(std::uint8_t* ib, const char* id, LogFn log);
 // the station's order of a catalog row (flags: 1 bring to me, 0x10001 at the station), as the kit's F6 menu sends it
 bool Order(std::uintptr_t site, const char* row, std::uint32_t flags);

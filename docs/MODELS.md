@@ -71,14 +71,7 @@ use them with `--like`:
 | `bale_trailer` | `frame`, `jack_leg`, `wheel_fl`, `wheel_fr`, `wheel_rl`, `wheel_rr` |
 | `tipper` (dump body) | `tipper`, `tailgate`, `tailgate_lip`, `chain_link` |
 
-**Extra parts the loader moves** on mod machines (put them in your model and they work):
-
-| part | what moves it |
-|---|---|
-| `hh_steer` | the steering wheel, turns with the front wheels |
-| `hh_needle_rpm`, `hh_needle_speed` | gauge needles |
-| `hh_stage1` .. `hh_stage9` | telescopic hoist stages, spread between the rams `ram_barrel_l` and `ram_rod_l` (Long-hood dump truck) |
-| `tandem_fl`, `tandem_fr`, `tandem_rl`, `tandem_rr` | on a tractor: drawn tandem wheels that turn with the physics rear wheels (Long-hood tractor) |
+New machines use [the game format](OFFICIAL_MODS.md). Use its own joints and scripts for moving parts.
 
 **Pivots with dt_mesh.py:** with `--like`, every part that has the same name as a part of the stock model gets
 the stock pivot and parent. Parts the stock model has and your OBJ does not are written empty, so the game still

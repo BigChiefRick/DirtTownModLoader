@@ -1,14 +1,8 @@
-# Code mods: the SDK
+# Native plugin SDK
 
-A code mod is a Windows DLL in a mod's folder. The loader loads it when the game starts and calls it at the moments
-it asks for ("events"). The mod never patches the game's code itself: the loader owns every change to the game, so
-two mods can never fight over the same bytes, and when the game updates only the loader has to follow.
+Start with the [Hello example](../examples/code_mod/README.md) if you need a Windows x64 plugin. Use the smallest event list your mod needs. The loader API remains v5. Check every subscription result and handle a missing Luau API when the player leaves extensions disabled. Native plugins run only on [recognized builds](GAME_VERSIONS.md).
 
-Where no event fits, or on a game build the events are not ported to, a mod can ask the loader
-to hook one call of the game for it: [`HookCall`](#hooking-a-call-hookcall) (loader 2.0.3). The loader still writes
-the bytes, checks them first and chains mods that hook the same call.
-
-Everything a code mod needs is in [`sdk/`](../sdk):
+The headers are in [`sdk/`](../sdk):
 
 | file | what it is |
 |---|---|
@@ -35,9 +29,7 @@ A complete small example is in [`examples/code_mod`](../examples/code_mod).
 
 ## How a code mod is loaded
 
-- Every `.dll` directly in a mod's folder (`mods\<mod>\*.dll`, not its sub-folders) is loaded with `LoadLibrary`
-  at game start, in alphabetical order of path, on a thread of the loader's own, after the loader has set
-  everything else up (the events' hooks are already in).
+- The worker loads DLLs beside the manifest in package dependency order and then by DLL name. It skips `version.dll` and nested folders. Event setup happens first.
 - A mod that is parked (`_name`), has `enabled = false`, or needs a newer loader (`loader = "x.y"`) is not loaded.
 - The log says `code mod loaded: <path>` or `code mod FAILED to load (error N): <path>`. Error 126 usually means a
   DLL your mod depends on is missing: link the C runtime statically (`/MT`).
@@ -64,9 +56,7 @@ help = "Folds up the ramps of the nearest lowboy."   # the note above the line i
   installed mod lists (a few are in anyway because the loader uses them itself). An event no mod lists is not
   hooked, and `Subscribe` for it returns 0. Unknown names are logged and skipped.
 - **`[[setting]]`** rows become `mod_configs\<folder>.ini`. See [Settings and keys](#settings-and-keys).
-- A mod with `events` needs one of the builds the loader knows (d688fe6ae923, 6567e33bb70c, 48a77946f76f,
-  5c25db8fe242, 4b79ec0bbdee): on any
-  other build the player is told once that its features are off. A mod that only uses `HookCall` needs no `events` line and loads on any build.
+- All plugins require a recognized build, even if they declare no events.
 - **`game`** (loader 2.0.4): the game builds a mod with its own addresses is made for, `game = ["5c25db8fe242"]`.
   Leave it out when the mod only uses events and the API. See [GAME_VERSIONS.md](GAME_VERSIONS.md).
 
@@ -88,8 +78,7 @@ BOOL WINAPI DllMain(HINSTANCE h, DWORD why, LPVOID reserved) {
 
 `MLBind()` (inline in `modloader.h`) finds the `version.dll` in the game's folder by its full path (Windows' own
 `version.dll` is loaded in the process too), and calls its export `ModLoaderApi(ML_API_VERSION)`. It returns the
-loader's `MLApi` table, or null when the game runs without loader 2.0. `ML_API_VERSION` is 3 (loader 2.0.4; 2 was
-2.0.3, 1 was 2.0.0 to 2.0.2). A newer loader keeps every older version of the table, so a mod built against version
+loader's `MLApi` table, or null when the game runs without loader 2.0. `ML_API_VERSION` is 5. A newer loader keeps every older version of the table, so a mod built against version
 1 keeps working. A mod built against a newer version on an older loader gets the version 1 table: check
 `ml->version >= 2` before you use `HookCall` and `ml->version >= 3` before `game_id`, `game_version`,
 `steam_branch` and `engine`; those members are not there in older tables.
@@ -105,14 +94,14 @@ The names in quotes are what `events = [...]` uses. Signatures are exactly as in
 | `"tick"` | `ML_TICK` | `void (uintptr_t site)` | once per simulation step, main thread, while a site is loaded | all |
 | `"frame"` | `ML_FRAME` | `void (uintptr_t site)` | once per frame in a site, inside the game's Dear ImGui frame (the HUD): draw your windows here | all |
 | `"draw_item"` | `ML_DRAW_ITEM` | `void (uintptr_t object, uint8_t* item)` | every draw item, before it is drawn | all |
-| `"trailer_item"` | `ML_TRAILER_ITEM` | `void (uintptr_t trailer, uint8_t* item)` | a trailer's draw items | none in 3.0 (was 9b728dc85f75) |
-| `"trailer_mask"` | `ML_TRAILER_MASK` | `uint64_t (uintptr_t trailer, uint32_t body, uint64_t mask)` | a trailer's soil mask; return the mask to use | none in 3.0 (was 9b728dc85f75) |
-| `"physics_step"` | `ML_PHYSICS_STEP` | `void (uintptr_t physics)` | just before each physics step, physics thread | none in 3.0 (was 9b728dc85f75) |
-| `"machine_panel"` | `ML_MACHINE_PANEL` | `void (uintptr_t captures)` | the machine panel, after its DIFF row: add rows | none in 3.0 (was 9b728dc85f75) |
+| `"trailer_item"` | `ML_TRAILER_ITEM` | `void (uintptr_t trailer, uint8_t* item)` | a trailer's draw items | reserved in 4.0 (was 9b728dc85f75) |
+| `"trailer_mask"` | `ML_TRAILER_MASK` | `uint64_t (uintptr_t trailer, uint32_t body, uint64_t mask)` | a trailer's soil mask; return the mask to use | reserved in 4.0 (was 9b728dc85f75) |
+| `"physics_step"` | `ML_PHYSICS_STEP` | `void (uintptr_t physics)` | just before each physics step, physics thread | reserved in 4.0 (was 9b728dc85f75) |
+| `"machine_panel"` | `ML_MACHINE_PANEL` | `void (uintptr_t captures)` | the machine panel, after its DIFF row: add rows | reserved in 4.0 (was 9b728dc85f75) |
 | `"cab_screen"` | `ML_CAB_SCREEN` | `void (uint8_t* screen, void* a, void* b, int after)` | around the game's draw of the in-cab screen: `after` = 0 before it, 1 after it | all |
 | `"camera"` | `ML_CAMERA` | `void (uintptr_t camera)` | before the game's camera update | all |
 
-"All" is every build loader 3.0 knows: d688fe6ae923, 6567e33bb70c, 48a77946f76f, 5c25db8fe242 and 4b79ec0bbdee. On a build where an event is not there,
+"All" is every build loader 4.0 recognizes: d688fe6ae923, 6567e33bb70c, 48a77946f76f, 5c25db8fe242, 4b79ec0bbdee and 3c3449b46d64. On a build where an event is not there,
 `Subscribe` returns 0: check it and leave that feature off.
 
 Details from the header:
@@ -140,8 +129,8 @@ text (like `snprintf`) and always end `out` with a 0.
 
 | member | what it does |
 |---|---|
-| `int version` | `ML_API_VERSION` of this table (3 since loader 2.0.4) |
-| `const char* loader_version` | this loader's version, `"3.0.0"` |
+| `int version` | `ML_API_VERSION` of this table (5 in this SDK) |
+| `const char* loader_version` | this loader's version, `"4.0.0"` |
 | `uint8_t* game` | `dirttown.exe`'s base address in memory |
 | `void Log(const char* mod, const char* fmt, ...)` | a line in `mods\modloader.log`: `<mod>: <text>` (printf format, up to 1023 characters) |
 | `int Subscribe(const char* mod, int event, void* fn)` | be called at an event; 1 = done, 0 = not available (see above). Up to 16 subscribers per event |
@@ -165,14 +154,14 @@ forward station is named `delivered_<name>`: allow for that prefix when you matc
 | `const char* game_id` | version 3: the game's build id, `"5c25db8fe242"` (`""` not found). Pick your own addresses by it. See [GAME_VERSIONS.md](GAME_VERSIONS.md) |
 | `const char* game_version` | version 3: the game's version, `"0.2.0"` |
 | `const char* steam_branch` | version 3: the Steam branch picked for the game, `"public"` or `"staging"` (`""` not from Steam). For messages only: go by `game_id` |
-| `int engine` | version 3: 1 when the loader's engine changes are in (events fire, mod machines work); 0 on another game build |
+| `int engine` | version 3: 1 when engine integration is available. Check individual subscription results |
 
 `version.dll` also exports two plain functions for mods that do not use the SDK: `float ModLoaderNoticeBottom(void)`
 and `const char* ModLoaderVersion(void)`.
 
 ## Hooking a call: HookCall
 
-For a place no event covers, or a game build the events are not ported to, the loader hooks a call for your mod:
+For a place no event covers, the loader hooks a call for your mod:
 
 ```c
 typedef void (*CameraUpdateFn)(uintptr_t camera, float dt);
@@ -209,7 +198,7 @@ if (ml->version >= 2)
 - You bring the addresses for the build you know. If you support several builds, pick them by `ml->game_id` (API
   version 3, loader 2.0.4) and pass that build's addresses; with `game = [...]` in `mod.toml` the loader does not
   load your mod on other builds at all. See [GAME_VERSIONS.md](GAME_VERSIONS.md).
-- `HookCall` does not need an `events` line in `mod.toml`, and it works on any game build.
+- `HookCall` does not need an `events` line in `mod.toml`. It still requires a supported build.
 
 ## Settings and keys
 
@@ -296,8 +285,7 @@ static void OnFrame(uintptr_t site) {
   your windows match the spawner. `paper.h` adds the sheet, title, buttons, rules, gauges and sliders the loader
   and its mods use.
 - While your window wants the mouse, call `ml->FreeMouse(mod, 1)`; call it with 0 when the window closes.
-- `frame` needs the loader's spawner to be on (it is on the loader's game build unless the game's ImGui is not what
-  the loader expects); `ml->ImGui` returns 0 outside `ML_FRAME`.
+- Request `frame` for UI even with F10 disabled. `ml->ImGui` returns 0 outside `ML_FRAME`.
 
 ## Threads, timing and faults
 
@@ -416,7 +404,7 @@ way.
 
 ## Checklist
 
-- [ ] `mod.toml` has `loader = "2.0"` and lists every event you subscribe to.
+- [ ] `mod.toml` has the correct minimum loader version and lists every event you subscribe to.
 - [ ] Your code's mod name is the folder name you ship (`mods/<folder>/` in your zip).
 - [ ] `MLBind()` null: do nothing. `Subscribe` 0: log it and stay quiet.
 - [ ] Keys and options are `[[setting]]` rows; no `.ini` in your zip.

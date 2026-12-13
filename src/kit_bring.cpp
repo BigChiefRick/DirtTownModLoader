@@ -1,32 +1,5 @@
-// Where the F6 menu puts things: "Bring to me" machines and loose boxes go to the nearest free, flat, dry spot
-// around you, on foot or sitting in a machine.
-//
-// The game's own bring (an order with deliver = 1 and to-station = 0, game build 0.1.0 6681a977bee2, staging):
-// the put-down 0xCBBEC0 asks 0xCB98E0 for a place, which is
-//   - beside a forward station when you are near one (0xCA9AA0 finds it, 0xCA9FC0 places), else
-//   - in the site's delivery area when it has one (S+0x5C60), else
-//   - the nearest free spot around you: 0xCA9830 tries rings from the machine's size + 1.5 m out to
-//     seat.deliver_reach (40 m, float S+0x133BC), 1.5 m apart, ahead of you first, each spot checked flat
-//     (seat.deliver_slope_deg), dry and clear by 0xCA8FC0.
-// So near the station a "Bring to me" lands beside the station, which can be 40 m away. And while you sit in a
-// machine there is no figure on foot (the avatar deque *(S+0x12010) is empty) and the game refuses the bring
-// ("step out of the seat first").
-//
-// For orders from the F6 menu only:
-//   - on foot: a byte (stubs page +0x111) makes 0xCB98E0 skip the station and the delivery area (two small stubs,
-//     kit.cpp), so the game's own ring search puts the machine next to you. It stays set until the order is over.
-//   - seated: the order goes to the station instead (that needs nobody on foot) and, when the machine is there,
-//     it is put down at the nearest free spot around the machine you sit in, its right side first, facing your
-//     way (0xCBBEC0 with a place, the game's own put-down: ground height, attachments follow).
-//   - loose boxes: spawned like the kit's spawnbox does (0x100A890) and put down the same way, around you or
-//     your machine. The kit's spawnbox put them 4 m east of the figure on foot, on whatever was there, and
-//     did nothing while you were seated.
-//
-// Game data used: machines vector<Machine*> S+0x14EE0; driven machine number i32 S+0x152EC; local player
-// i32 S+0x153B4, first player machine number i64 S+0x14E10; tick u32 S+0x16A58; order under way byte S+0x11330.
-// Machine: +0x08 name (std::string), +0xED0 heading of a figure on foot (radians; the game's bring uses it),
-// 0x19C9B60(out double4, m) centre, 0x19C9C80(out float4, m) rotation (x, y, z, w). Footprint 0xCA7D40(site, n, 0,
-// out 0x30 bytes: four extents, then a vector freed with 0x1B0E4E0(p, size)).
+// Vehicle placement shared by the optional spawner and extended Luau.
+#include "mod_config.h"
 #include "kit_bring.h"
 #include "ml_api.h"
 #include "net.h"
@@ -157,7 +130,22 @@ const Build k4b79 = { "4b79ec0bbdee",
     "4157415641554154555756534881ec48010000", "41554154555756534883ec28488b7110", "534c8b51104c8b49184989cb",
     "488b014883c1104839c8", nullptr, nullptr, nullptr,
     "555756534883ec684889cb4889d680b9f0150100", "4157415641554154555756534883ec580fb605", "41b8" };
-const Build* const kLightBuilds[] = { &kD688, &k6567, &k48a7, &k5c25, &k4b79 };   // the game builds with their own mods
+// Staging2 0.2.0, Steam build 27345207.
+const Build k3c34 = { "3c3449b46d64",
+    0x15110, 0x154EC, 0x155B4, 0x15040, 0x16D44, 0x10F70, 0x11FF0, 0x154F0, 0x132A0, 0x10F88, 0x15850, 0x15868, 0x1110,
+    0xCED6C0, 0xCEEF10, 0xD00050, 0x1055A40, 0x1AC7640, 0x1AC7760, 0x1C0DBE0, 0xCEF180, 0xCEF6A0, 0xCFD332, 0xCFD367,
+    0xCB9FA0, 0xF473B0, 0xCBD8F0,
+    0xCF6770, 0x1050C60, 0x1066A70, 0xCF2B30, 0x12E1D30, 0x1C00330, 0x1BC6FB0, 0, 0, 0,
+    0, 0xCF4740, 0xCEA580, 0xCF1770,
+    0xD54FD0, 0x50BD60, 0x50BEE1,
+    "4157415641554154555756534881ec38", "4154555756534881ecb0000000", "555756534881ece8000000",
+    "4157415641554154555756534881ec28", "56534883ec58", "4883ec78", "e9dbffffff", "4154555756534883ec10",
+    "5756534881ecb0000000", "4883ec384989ca83b9f054010002", "4157415641554154555756534881ec68020000", "c5d857e4448b81582c0000",
+    "4157415641554154555756534881ec88000000", "534883ec30488b8118510100", "5756534883ec40c5f8117424304889d7",
+    "4157415641554154555756534881ec48010000", "41554154555756534883ec28488b7110", "534c8b51104c8b49184989cb",
+    "488b014883c1104839c8", nullptr, nullptr, nullptr,
+    "555756534883ec684889cb4889d680b9700f0100", "4157415641554154555756534881ec58010000", "41b8" };
+const Build* const kLightBuilds[] = { &kD688, &k6567, &k48a7, &k5c25, &k4b79, &k3c34 };   // the game builds with their own mods
 const Build* B = &kD688;
 uint8_t* g_ib = nullptr;
 bool Is(uint32_t rva, const char* hex) {                  // the bytes at rva are hex (no rva or no hex: false)
@@ -378,7 +366,7 @@ bool SafeName(uintptr_t m, char* out, size_t n) {
     __try { GStr g = At<GStr>(m + 8); if (!g.p || g.n >= n) return false; memcpy(out, g.p, (size_t)g.n); out[g.n] = 0; return true; }
     __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
 }
-// any machine's position: its vtable slot 22 (0xB0; 23 on 5c25, 24 on 4b79, ml::PosSlot), as the trainer reads it (0x19C9B60 is the figure's own centre)
+// any machine's position: its vtable slot 22 (0xB0; 23 on 5c25, 24 on 4b79, 28 on 3c34, ml::PosSlot), as the trainer reads it (0x19C9B60 is the figure's own centre)
 using PosFn = void* (*)(double* out, uintptr_t m);
 bool SafeCentre(uintptr_t m, double* c) {
     __try { (*(PosFn**)m)[ml::PosSlot()](c, m); return std::isfinite(c[0]) && std::isfinite(c[2]); }
@@ -470,7 +458,7 @@ void RunCmdSafe(uintptr_t s, const char* l) {
     __try { RunCmd(s, l); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("cmd: failed: %s", l); }
 }
 void CmdTick(uintptr_t s) {
-    if (!g_cmdOk) return;
+    if (!cfg::ModderMode() || !g_cmdOk) return;
     if ((int32_t)(g_cmdNext - Tick(s)) > 30) g_cmdNext = Tick(s);    // a new site: its tick count starts again
     if ((int32_t)(Tick(s) - g_cmdNext) < 0) return;
     g_cmdNext = Tick(s) + 30;
@@ -971,7 +959,7 @@ bool InitWith(uint8_t* ib, uint8_t* flag, kit::bring::LogFn log, const Build& b)
     g_ib = ib; B = &b;
     g_flag = flag ? flag : &g_noFlag;
     Foot = (FootFn)(ib + b.foot); Ring = (RingFn)(ib + b.ring); Put = (PutFn)(ib + b.put);
-    Spawn = (SpawnFn)(ib + b.spawn); Centre = (CentreFn)(ib + b.centre); Rot = (RotFn)(ib + b.rot);
+    Spawn = (SpawnFn)(ib + b.spawn); Centre = Is(b.centre, b.hCentre) ? (CentreFn)(ib + b.centre) : nullptr; Rot = (RotFn)(ib + b.rot);
     Free = (FreeFn)(ib + b.free);
     auto opt = [](uint32_t rva, const char* hex) { return !rva || Is(rva, hex); };   // a check this build does not have
     if (Is(b.findmine, b.hFindMine) && Is(b.sendback, b.hSendBack) && Is(b.sendcheck, b.hSendCheck)) {
@@ -1012,6 +1000,17 @@ bool InitWith(uint8_t* ib, uint8_t* flag, kit::bring::LogFn log, const Build& b)
 }
 }  // namespace kbr
 
+// PlayerPos is part of the SDK even when the player leaves F10 off.
+bool kit::bring::InitPosition(std::uint8_t* ib, const char* id) {
+    kbr::g_ib = ib;
+    for (auto* b : kbr::kLightBuilds) {
+        if (strcmp(id, b->id)) continue;
+        if (!kbr::Is(b->centre, b->hCentre)) return false;
+        kbr::Centre = (kbr::CentreFn)(ib + b->centre);
+        return true;
+    }
+    return false;
+}
 bool kit::bring::InitLight(std::uint8_t* ib, const char* id, LogFn log) {
     const kbr::Build* bd = nullptr;
     for (const kbr::Build* x : kbr::kLightBuilds) if (id && !strcmp(id, x->id)) bd = x;
@@ -1047,7 +1046,7 @@ std::uint32_t kit::bring::Catalog(const std::uint8_t** rows, std::uint32_t* stoc
     } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
 }
 bool kit::bring::FigureCentre(std::uintptr_t figure, double xyz[3]) {
-    if (!figure || !kbr::g_ok || !kbr::Centre) return false;
+    if (!figure || !kbr::Centre) return false;
     alignas(32) double c[4] = {};
     __try { kbr::Centre(c, figure); } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
     if (!std::isfinite(c[0]) || !std::isfinite(c[1]) || !std::isfinite(c[2])) return false;

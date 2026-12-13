@@ -43,7 +43,7 @@ Every file the game reads is listed once as `read <path>`.
 | `ship.toml` | what can be spawned: `[items]` maps a kind to the classes it needs |
 | `audio.toml` | every sound setting: engines, horns, tools, materials |
 | `sounds/` | the sound files: 16-bit PCM WAV at 48000 Hz. A replacement should match the file it replaces (the same channels); change single settings in `audio.toml` with `[[site_edit]]` |
-| `props.toml`, `props/` | `props.toml`: the kinds of box props a site can place (posts, signs; see [MAKING_MODS.md](MAKING_MODS.md#props-posts-signs-walls-and-buildings)). `props/`: the models of the player's hand tools (pipes, drill, dynamite, remote) |
+| `props.toml`, `props/` | `props.toml`: the kinds of box props a site can place (posts, signs; see [MAKING_MODS.md](MAKING_MODS.md#site-with-custom-props)). `props/`: the models of the player's hand tools (pipes, drill, dynamite, remote) |
 | `sites/<site>/<site>.toml` | the game's maps (`valley`, `flower_hill`) |
 | `grains.toml`, `materials/materials.toml` | soil, gravel, rock and how they behave |
 | `world.toml`, `look.toml`, `vegetation.toml`, `trees.toml` | the world, light, grass and trees |
@@ -111,5 +111,5 @@ flip or jump.
 
 The files change when the game updates. Mods that replace a whole file (`machines/hooklift.toml`) keep the old
 version and can miss new keys. Where you only need a line or two, use a `[[site_edit]]`
-([MAKING_MODS.md, step 7](MAKING_MODS.md#7-editing-a-game-file-instead-of-replacing-it)), which edits the game's
+([editing a file](QUICKSTART.md)), which edits the game's
 current file. After an update, check that each `find` text is still there: `python dt_files.py get <path>`.

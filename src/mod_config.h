@@ -5,6 +5,7 @@
 //
 // Hotkeys: "F10", "Alt+I", "Up or O" (either key), "none" (off). See the notes the files start with.
 #pragma once
+#include <filesystem>
 #include <string>
 #include <vector>
 
@@ -35,5 +36,12 @@ bool Held(const Hotkey& h, bool shiftFree = true, bool* tapped = nullptr);
 std::string Name(const Hotkey& h, bool all = false);
 // a plain setting's text ("" when not set)
 std::string Get(const char* file, const char* name);
-bool ModderMode();                                     // mod_loader.ini "modder mode = true": the mod maker tools work
+// Frozen before discovery. Hotkeys and per-mod settings can still change live.
+struct Options {
+    bool spawner = false, luau = false, developer = false;
+    std::string testMod;
+};
+void ReadOptions(const std::filesystem::path& game);
+const Options& Features();
+bool ModderMode();
 }

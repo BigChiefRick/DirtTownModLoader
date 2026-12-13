@@ -10,6 +10,7 @@
 
 namespace ml {
 using LogFn = void (*)(const char*, ...);
+void StartServices();
 void Init(std::uint8_t* game, LogFn log);
 
 // a mod's mod.toml: the events it named (unknown names are logged and skipped)

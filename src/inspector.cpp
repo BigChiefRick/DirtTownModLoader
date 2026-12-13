@@ -180,7 +180,7 @@ void MemoryView(std::uintptr_t site) {
         ImGui::SameLine();
         if (g_mode == 0) {
             for (int c = 0; c < 16; c++) {
-                ImGui::SameLine(0, c == 8 ? 10 : 4);
+                ImGui::SameLine(0, c == 8 ? 10.f : 4.f);
                 if (lit(o + c, 1)) ImGui::TextColored(hot, "%02X", g_cur[o + c]);
                 else ImGui::Text("%02X", g_cur[o + c]);
             }

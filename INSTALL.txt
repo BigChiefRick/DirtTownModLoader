@@ -1,0 +1,44 @@
+Dirt Town Mod Loader 4.0.0 | Windows x64
+
+This release adds staging2 build 3c3449b46d64 (Steam 27345207).
+Use the game for Workshop items, native dependencies and host-provided
+mods. The MODS page can reload local machines. Restart for loader ZIPs,
+plugins and changes to the loader settings.
+
+Do you need this?
+A machine made for the game's MODS page can go straight into the folder
+shown there. Use this loader for mods that ask for it, such as file edits,
+packaged sites or native plugins. A loader ZIP can contain executable code.
+Only install mods you trust.
+
+Install or upgrade
+1. Exit Dirt Town. In Steam, open Manage > Browse local files.
+2. If you already have version.dll there, save it outside the game folder.
+   Only one loader can occupy this location. Back up your profiles first.
+3. Copy the new version.dll next to dirttown.exe. Start the game once.
+4. Put loader mods in the mods folder next to dirttown.exe. Use the ZIP or
+   the extracted mod folder, one copy only. Restart the game.
+5. Check mods/modloader.log for the startup plan and any skipped mods.
+
+Coming from 3.x
+Your settings stay in mod_configs and F10 stays on. Extended Luau now
+starts off, and on a clean install F10 does too. To change either, edit
+the line in mod_configs/mod_loader.ini and restart.
+
+    spawner = true
+    extended luau = true
+
+Only enable extended Luau for trusted scripts. It applies to all scripts,
+including scripts supplied by a multiplayer host. Turn it off and restart
+before joining an untrusted session.
+Ordinary machines do not need either option. Version-specific mods wait
+for a compatible game build. Loader updates are manual.
+
+Disable or roll back
+Prefix a loader mod's folder or ZIP with _ and restart. For a full removal,
+disable all loader mods and run once with this DLL so it can retire managed
+copies from local profiles. Check the log. Then exit and move version.dll
+out of the game folder. Restore your previous DLL if rolling back. Removing
+just the DLL leaves copied machines and sites in place. Keep your backups.
+
+Authors can download the separate SDK for examples and the mod format.

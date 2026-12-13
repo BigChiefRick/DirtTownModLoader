@@ -3,12 +3,15 @@
 // A zip is unpacked once to mods\.unpacked\<zip name>\ and used from there like a folder; mods\.unpacked\<zip>.stamp
 // remembers the zip's size and time, so it is unpacked again only when the zip changes, and its folder goes when
 // the zip goes. Which folders inside a zip are mods: each folder that holds a mod.toml, an override\, sites\ or
-// loader\ folder, or a .dll (not a version.dll), and is not inside another one. So all of these work:
+// official\ folder, or a .dll (not a version.dll), and is not inside another one. So all of these work:
 //   MyTruck.zip: mod.toml, machines\...                      (the mod itself, named after the zip)
 //   MyTruck.zip: my_truck\mod.toml, ...                      (one folder: named after it)
 //   MyTruck.zip: version.dll, mods\my_truck\mod.toml, ...    (a zip made to unpack into the game folder)
 // A folder mods\<name> beats a zip with a mod of the same name (the player unpacked it and kept the zip).
 #include "mod_dirs.h"
+#include "kit.h"
+#include "mod_config.h"
+#include "official.h"
 #include "inflate.h"
 #include <windows.h>
 #include <bcrypt.h>
@@ -35,8 +38,9 @@ struct Late { std::string name; int need; std::string text; };
 std::vector<Late> g_late;                                 // mods that need a newer loader
 std::vector<std::string> g_foreign;                       // made for other loaders: "name: why"
 std::vector<std::string> g_broken;                        // zips that could not be used: "name: why"
-std::vector<std::string> g_trialNames;                    // loaded on trial: made for other game versions
 std::vector<std::string> g_wrongGame;                     // made for other game versions: "name (made for ...)"
+std::vector<std::string> g_misplaced;                     // game-format mods put in mods\: the game does not look there
+std::string g_gameFolder;                                 // the game's own mods folder, for that message
 std::string g_gameId, g_gameNum, g_branch, g_build;
 
 std::string U8(const fs::path& p) { auto u = p.generic_u8string(); return std::string(u.begin(), u.end()); }
@@ -188,7 +192,7 @@ std::vector<std::string> Roots(const std::vector<ZEntry>& es) {
         size_t sl = l.rfind('/');
         std::string dir = sl == std::string::npos ? "" : l.substr(0, sl + 1), file = l.substr(dir.size());
         if (file == "mod.toml" || (Ends(file, ".dll") && file != "version.dll")) c.insert(dir);
-        for (const char* sub : { "override/", "sites/", "loader/" }) {
+        for (const char* sub : { "override/", "sites/", "official/" }) {
             size_t at = l.find(sub);
             while (at != std::string::npos && at && l[at - 1] != '/') at = l.find(sub, at + 1);
             if (at != std::string::npos) c.insert(l.substr(0, at));
@@ -409,91 +413,8 @@ void ReadSteam(const fs::path& game) {
         break;
     }
 }
-// game = ["9b728dc85f75", ...] (or one string) in a mod.toml: the game ids it is made for; empty: any
-std::vector<std::string> GameList(const fs::path& toml) {
-    std::vector<std::string> out;
-    std::string v;
-    if (!TopKey(toml, "game", v)) return out;
-    FILE* f = _wfopen(toml.c_str(), L"rb");            // TopKey stops at the first space: read the whole line
-    if (!f) return out;
-    char line[1024];
-    while (fgets(line, sizeof line, f)) {
-        char* s = line;
-        while (*s == ' ' || *s == '\t') s++;
-        if (*s == '[') break;
-        if (strncmp(s, "game", 4) || (s[4] != ' ' && s[4] != '\t' && s[4] != '=')) continue;
-        std::string l = s + 4;
-        size_t eq = l.find('='); if (eq == std::string::npos) continue;
-        bool q = false; std::string cur;
-        for (size_t i = eq + 1; i < l.size(); i++) {
-            char c = l[i];
-            if (c == '"' || c == '\'') { if (q && !cur.empty()) out.push_back(Lower(cur)); cur.clear(); q = !q; continue; }
-            if (!q && c == '#') break;
-            if (q) cur += c;
-        }
-        break;
-    }
-    fclose(f);
-    return out;
-}
-// ---- mods made for another game build: loaded on trial (2.4.0)
-// A mod.toml's game = [...] that does not name this build no longer keeps a mod out: most mods still work after a
-// game update. The mod is loaded "on trial": its name goes in mods\.cache\trial.txt while the game runs. If the
-// game then crashes in its first 10 minutes (before a clean exit), the next start turns those mods off
-// for this build (mods\.data\loader_turned_off.txt) and tells the player once. A new version of the mod (its mod.toml
-// changes) gets a new trial. mod_loader.ini "strict game versions = true" keeps the old way: not loaded at all.
-std::set<std::string> g_trial;                             // this start's mods on trial (low names)
-std::map<std::string, std::string> g_off;                  // low name -> "game|stamp" turned off after a crash
-std::vector<std::string> g_turnedOff;                      // turned off this start, for the notice
-fs::path TrialFile() { return g_game / "mods" / ".data" / "loader_trial.txt"; }
-fs::path OffFile() { return g_game / "mods" / ".data" / "loader_turned_off.txt"; }
-std::string TrialStamp(const fs::path& toml) {
-    std::error_code ec;
-    auto t = fs::last_write_time(toml, ec);
-    return std::to_string(ec ? 0 : (long long)t.time_since_epoch().count()) + "-" + std::to_string(ec ? 0 : (long long)fs::file_size(toml, ec));
-}
-bool Strict() {
-    std::ifstream f(g_game / "mod_configs" / "mod_loader.ini");
-    std::string l;
-    while (std::getline(f, l)) {
-        std::string t = Lower(l);
-        if (t.rfind("strict game versions", 0) == 0) { auto e = t.find('='); if (e != std::string::npos) return t.find("true", e) != std::string::npos; }
-    }
-    return false;
-}
-void TrialStart() {
-    std::error_code ec;
-    fs::create_directories(g_game / "mods" / ".data", ec);
-    { std::ifstream f(OffFile()); std::string l; while (std::getline(f, l)) { auto a = l.find('|'); if (a != std::string::npos) g_off[l.substr(0, a)] = l.substr(a + 1); } }
-    std::ifstream f(TrialFile());
-    std::string l, game; bool any = false;
-    if (std::getline(f, game)) while (std::getline(f, l)) {
-        auto a = l.find('|'); if (a == std::string::npos) continue;
-        if (game != g_gameId) continue;                    // the game updated since: everyone gets a new trial
-        g_off[l.substr(0, a)] = game + "|" + l.substr(a + 1);
-        g_turnedOff.push_back(l.substr(0, a)); any = true;
-        Log("mod %s: on trial for game %s and the game stopped without a clean exit: turned off for this game build", l.substr(0, a).c_str(), game.c_str());
-    }
-    f.close();
-    fs::remove(TrialFile(), ec);
-    if (any) { std::ofstream o(OffFile()); for (auto& [k, v] : g_off) o << k << "|" << v << "\n"; }
-}
-// true: load it on trial; false: turned off after a crash (the same mod.toml on this game)
-bool TrialAdmit(const std::string& low, const fs::path& toml) {
-    auto it = g_off.find(low);
-    std::string want = g_gameId + "|" + TrialStamp(toml);
-    if (it != g_off.end() && it->second == want) return false;
-    g_trial.insert(low + "|" + TrialStamp(toml));
-    return true;
-}
-void TrialWrite() {
-    if (g_trial.empty()) return;
-    std::ofstream o(TrialFile());
-    o << g_gameId << "\n";
-    for (auto& t : g_trial) o << t << "\n";
-}
 bool GameFits(const std::vector<std::string>& list) {
-    if (list.empty() || g_gameId.empty()) return true;    // not said, or the game's id not found: load it
+    if (list.empty()) return true;
     for (auto& g : list) {
         if (g == "any") return true;
         if (g.size() >= 7 && g.size() <= g_gameId.size() && !g_gameId.compare(0, g.size(), g)) return true;
@@ -503,13 +424,6 @@ bool GameFits(const std::vector<std::string>& list) {
 }  // namespace
 
 const std::string& GameId() { return g_gameId; }
-void TrialPassed() {
-    static bool done = false;
-    if (done) return;
-    done = true;
-    std::error_code ec;
-    if (fs::remove(TrialFile(), ec)) Log("mods on trial: the game ran 10 minutes, they passed for this start");
-}
 const std::string& GameNumber() { return g_gameNum; }
 const std::string& SteamBranch() { return g_branch; }
 const std::string& SteamBuild() { return g_build; }
@@ -521,6 +435,7 @@ namespace {
 // game that copy goes to the game's mods folder (each account's that has one) and the loader's own version of the mod
 // is not loaded. The copies carry a .modloader file (the game ignores it): only those are updated or taken away.
 bool g_gameMods = false;
+bool g_scanComplete = false;
 int g_gameFormat = 0;                                     // the mod format the game reads (1 since d688, 2 since 48a77946f76f)
 std::vector<std::string> g_official;                      // "folder (mod)" installed or up to date this start
 std::vector<std::string> g_oldFormat;                     // "mod: folder (format N)" not copied: the game reads another format
@@ -585,7 +500,8 @@ std::vector<fs::path> GameModDirs() {                     // every account's mod
 // the outermost folders under it with a mod.toml, override\ or sites\ (official\ copies are skipped)
 bool IsModDir(const fs::path& d) {
     std::error_code ec;
-    if (fs::is_regular_file(d / "mod.toml", ec) || fs::is_directory(d / "override", ec) || fs::is_directory(d / "sites", ec)) return true;
+    if (fs::is_regular_file(d / "mod.toml", ec) || fs::is_directory(d / "override", ec) || fs::is_directory(d / "sites", ec) ||
+        fs::is_directory(d / "official", ec)) return true;
     for (auto it = fs::directory_iterator(d, ec); !ec && it != fs::directory_iterator(); it.increment(ec)) {
         std::string f = Lower(U8(it->path().filename()));
         if (it->is_regular_file(ec) && Ends(f, ".dll") && f != "version.dll") return true;
@@ -600,132 +516,39 @@ void NestedMods(const fs::path& d, int depth, std::vector<fs::path>& out) {
         else if (depth > 1) NestedMods(e.path(), depth - 1, out);
     }
 }
-std::string Fingerprint(const fs::path& dir) {            // the files' names, sizes and times
-    std::string f;
+// A wrapper is either an official package or a loader mod. Never silently run an
+// incompatible wrapper's old DLL because a format was refused or a copy failed.
+bool InstallOfficial(const std::string& mod, const fs::path& dir, const std::vector<fs::path>& targets,
+                     std::set<std::wstring>& mine) {
     std::error_code ec;
-    std::vector<fs::path> files;
-    for (auto& e : fs::directory_iterator(dir, ec)) if (e.is_regular_file(ec)) files.push_back(e.path());
-    std::sort(files.begin(), files.end());
-    for (auto& p : files) {
-        auto t = fs::last_write_time(p, ec).time_since_epoch().count();
-        f += U8(p.filename()) + " " + std::to_string(fs::file_size(p, ec)) + " " + std::to_string((long long)t) + "\n";
-    }
-    return f;
-}
-std::string ReadAll(const fs::path& p) {
-    std::string d;
-    if (FILE* f = _wfopen(p.c_str(), L"rb")) { char b[4096]; size_t n; while ((n = fread(b, 1, sizeof b, f)) > 0) d.append(b, n); fclose(f); }
-    return d;
-}
-// the mod's official\<folder>\ copies into each game mods folder; true when it has any the game reads.
-// A folder's mod.toml says its format; only folders of the format this game reads are copied, so a mod may carry
-// one folder for each format (official\<id>_f1\, official\<id>_f2\, ...) and work on every build. A folder of
-// another format is not copied (the game would refuse it), and a copy of it the loader made before is taken out.
-bool InstallOfficial(const std::string& mod, const fs::path& dir, const std::vector<fs::path>& targets, std::set<std::wstring>& mine) {
-    std::error_code ec;
-    bool any = false;
+    bool installed = false, matched = false;
     for (auto& e : fs::directory_iterator(dir / "official", ec)) {
-        if (!e.is_directory(ec) || !fs::is_regular_file(e.path() / "mod.toml", ec)) continue;
+        const auto src = e.path();
+        if (!e.is_directory(ec) || !fs::is_regular_file(src / "mod.toml", ec)) continue;
         std::string fv;
-        int fmt = TopKey(e.path() / "mod.toml", "format", fv) ? atoi(fv.c_str()) : 0;
-        if (fmt != g_gameFormat) {
-            Log("mod %s: official\\%s is written for the game's mod format %d, this game reads %d: not copied to the "
-                "game's mods folder", mod.c_str(), U8(e.path().filename()).c_str(), fmt, g_gameFormat);
-            g_oldFormat.push_back(mod + ": " + U8(e.path().filename()) + " (format " + std::to_string(fmt) + ")");
-            continue;
-        }
-        any = true;
-        std::string stamp = "made by the Dirt Town Mod Loader from " + U8(e.path()) + "\n" + Fingerprint(e.path());
+        if (!TopKey(src / "mod.toml", "format", fv) || fv != std::to_string(g_gameFormat)) continue;
+        matched = true;
         for (auto& t : targets) {
-            fs::path dst = t / e.path().filename();
-            mine.insert(Wide(Lower(U8(dst))));
-            if (fs::exists(dst, ec)) {
-                if (!fs::is_regular_file(dst / ".modloader", ec)) {
-                    Log("mod %s: %s is in the game's mods folder already, not from the loader: left as it is", mod.c_str(), U8(dst).c_str());
-                    continue;
-                }
-                if (ReadAll(dst / ".modloader") == stamp) continue;
-                fs::remove_all(dst, ec);
+            auto dst = t / src.filename();
+            if (!mine.insert(Wide(Lower(U8(dst)))).second) {
+                Log("official: duplicate destination for %s, keeping the first package", mod.c_str());
+                continue;
             }
-            fs::create_directories(dst, ec);
-            bool ok = !ec;
-            for (auto& f : fs::directory_iterator(e.path(), ec))
-                if (f.is_regular_file(ec)) ok = fs::copy_file(f.path(), dst / f.path().filename(), fs::copy_options::overwrite_existing, ec) && ok;
-            if (FILE* m = _wfopen((dst / ".modloader").c_str(), L"wb")) { fwrite(stamp.data(), 1, stamp.size(), m); fclose(m); }
-            Log("mod %s: its machines in the game's own format -> %s%s", mod.c_str(), U8(dst).c_str(), ok ? "" : " (some files FAILED to copy)");
+            if (official::Sync(src, dst, Log)) installed = true;
+            else g_broken.push_back(mod + " (official install failed, see modloader.log)");
         }
-        g_official.push_back(U8(e.path().filename()) + " (" + mod + ")");
     }
-    return any;
+    if (ec && ec != std::errc::no_such_file_or_directory) {
+        g_broken.push_back(mod + " (could not read official folder)");
+    } else if (!matched) {
+        g_oldFormat.push_back(mod);
+        Log("official: %s has no format %d payload, skipped", mod.c_str(), g_gameFormat);
+    } else if (targets.empty()) Log("official: %s pending a player profile", mod.c_str());
+    if (installed) g_official.push_back(mod);
+    return installed;
 }
 }  // namespace
 
-namespace {
-// Since 0.2.0 the game has its own MODS button, and it shows its own mods folder (AppData\Roaming\Dirt Town\<id>\mods).
-// Players put the loader's mods there too, where the game refuses them ("mod.toml: format is missing") and the
-// loader never looks. A folder there that is a mod for this loader goes to <game>\mods before anything reads it.
-// The game's own mods have format = ... in their mod.toml and are never touched, nor the loader's copies (.modloader).
-std::vector<std::string> g_moved;                         // "name" moved to <game>\mods this start
-std::vector<std::string> g_stuck;                         // "name: why" left in the game's mods folder
-bool LoaderMod(const fs::path& d) {
-    std::error_code ec;
-    std::string v;
-    if (fs::is_regular_file(d / "mod.toml", ec)) return !TopKey(d / "mod.toml", "format", v);
-    if (IsModDir(d)) return true;                          // override\, sites\ or a code mod's .dll, no mod.toml
-    std::vector<fs::path> in;
-    NestedMods(d, 3, in);                                  // unzipped a folder too deep: only if all of them are ours
-    if (in.empty()) return false;
-    for (auto& m : in) if (TopKey(m / "mod.toml", "format", v)) return false;
-    return true;
-}
-bool CopyTree(const fs::path& from, const fs::path& to) {
-    std::error_code ec;
-    fs::create_directories(to, ec);
-    if (ec) return false;
-    for (auto& e : fs::directory_iterator(from, ec)) {
-        fs::path t = to / e.path().filename();
-        if (e.is_directory(ec)) { if (!CopyTree(e.path(), t)) return false; }
-        else if (!fs::copy_file(e.path(), t, fs::copy_options::overwrite_existing, ec)) return false;
-    }
-    return !ec;
-}
-void MoveFromGameFolders(const fs::path& root, const std::vector<fs::path>& gameMods) {
-    std::error_code ec;
-    for (auto& t : gameMods) {
-        std::vector<fs::path> found;
-        for (auto& e : fs::directory_iterator(t, ec))
-            if (e.is_directory(ec) && !Parked(e.path()) && !fs::exists(e.path() / ".modloader", ec) && LoaderMod(e.path()))
-                found.push_back(e.path());
-        for (auto& from : found) {
-            std::string nm = U8(from.filename()), here;
-            { auto w = fs::path(t).make_preferred().u8string(); here.assign(w.begin(), w.end()); }
-            fs::path to = root / from.filename();
-            if (fs::exists(to, ec)) {
-                Log("mods: %s is a mod for this loader in the game's own mods folder (%s), and mods\\%s is there too: that one "
-                    "is used, this one left where it is", nm.c_str(), U8(t).c_str(), nm.c_str());
-                g_stuck.push_back(nm + ": it is in mods too, that one is used (take this one out of " + here + ")");
-                continue;
-            }
-            std::error_code e1, e2;
-            fs::create_directories(root, e1);
-            fs::rename(from, to, e1);                      // the same drive: one step
-            if (e1) {                                      // another drive: copy, then take the old one away
-                if (CopyTree(from, to)) fs::remove_all(from, e2);
-                else { fs::remove_all(to, e2); e2 = std::make_error_code(std::errc::io_error); }
-                if (fs::exists(from, e1) && !fs::exists(to, e1)) {
-                    Log("mods: %s is a mod for this loader in the game's own mods folder (%s): moving it to mods FAILED, "
-                        "move it there yourself", nm.c_str(), U8(t).c_str());
-                    g_stuck.push_back(nm + ": could not be moved, move it from " + here + " to mods yourself");
-                    continue;
-                }
-            }
-            Log("mods: %s was in the game's own mods folder (%s), where the game refuses it and the loader does not look: "
-                "moved to %s", nm.c_str(), U8(t).c_str(), U8(to).c_str());
-            g_moved.push_back(nm);
-        }
-    }
-}
-}  // namespace
 
 bool GameHasMods() { return g_gameMods; }
 int GameModFormat() { return g_gameFormat; }
@@ -743,40 +566,46 @@ void Prepare(const fs::path& game, const char* loaderVersion, LogFn log) {
     g_gameFormat = g_gameMods ? ReadGameFormat() : 0;
     g_oldFormat.clear(); g_official.clear();
     std::vector<fs::path> gameMods = g_gameMods ? GameModDirs() : std::vector<fs::path>();
+    if (gameMods.size() == 1) { auto w = fs::path(gameMods[0]).make_preferred().u8string(); g_gameFolder.assign(w.begin(), w.end()); }
     std::set<std::wstring> mine;                           // the game mods folders' copies still wanted
     if (g_gameMods) Log("game: it has its own mods, format %d (%zu mods folder%s): mods with an official folder of that format go there",
                         g_gameFormat, gameMods.size(), gameMods.size() == 1 ? "" : "s");
     std::error_code ec;
     fs::path root = game / "mods";
-    fs::remove(root / "modloader_branch.txt", ec);         // 1.8's notice marker (modloader_notices.txt now)
-    g_moved.clear(); g_stuck.clear();
-    MoveFromGameFolders(root, gameMods);
-
-    TrialStart();
-    bool strict = Strict();
     struct Mod { std::string name, low; fs::path dir; std::string zip; };
     std::vector<Mod> all;
     std::set<std::string> taken;
+    bool scanComplete = true;
     std::vector<fs::path> zips;
+    // A real top-level folder wins over a duplicate inside another folder,
+    // independent of directory iteration order.
+    std::vector<fs::path> nested;
     for (auto& e : fs::directory_iterator(root, ec)) {
         if (Parked(e.path())) continue;
         if (e.is_directory()) {
             std::string nm = U8(e.path().filename());
-            std::vector<fs::path> inner;
-            if (!IsModDir(e.path())) NestedMods(e.path(), 3, inner);
-            if (inner.empty()) { all.push_back({ nm, Lower(nm), e.path(), "" }); taken.insert(Lower(nm)); continue; }
-            for (auto& d : inner) {
-                std::string in = U8(d.filename());
-                if (taken.count(Lower(in))) { Log("mods: %s inside %s is also a folder in mods: that one is used", in.c_str(), nm.c_str()); continue; }
-                Log("mods: %s is a folder in a folder (mods\\%s\\...\\%s): loaded from there", in.c_str(), nm.c_str(), in.c_str());
-                all.push_back({ in, Lower(in), d, "" }); taken.insert(Lower(in));
+            if (!IsModDir(e.path())) {
+                NestedMods(e.path(), 3, nested);
+                continue;
             }
+            all.push_back({ nm, Lower(nm), e.path(), "" });
+            taken.insert(Lower(nm));
         } else if (e.is_regular_file() && Lower(U8(e.path().extension())) == ".zip") zips.push_back(e.path());
+    }
+    if (ec) scanComplete = false;
+    std::sort(nested.begin(), nested.end());
+    for (auto& d : nested) {
+        auto id = U8(d.filename());
+        if (!taken.insert(Lower(id)).second) {
+            Log("skip duplicate nested folder %s", U8(d).c_str());
+            continue;
+        }
+        all.push_back({ id, Lower(id), d, "" });
     }
     // the cache: what is there for zips that are gone (or parked) goes
     std::set<std::wstring> keep;
     for (auto& z : zips) keep.insert(z.stem().wstring());
-    for (auto& e : fs::directory_iterator(g_cache, ec)) {
+    if (scanComplete) for (auto& e : fs::directory_iterator(g_cache, ec)) {
         std::wstring s = e.path().filename().wstring();
         if (Ends(Lower(U8(e.path().filename())), ".stamp")) s = e.path().stem().wstring();
         bool has = false;
@@ -790,7 +619,7 @@ void Prepare(const fs::path& game, const char* loaderVersion, LogFn log) {
     if (!zips.empty()) fs::create_directories(g_cache, ec);
     for (auto& z : zips) {
         std::vector<fs::path> roots;
-        if (!Unpack(z, roots)) continue;
+        if (!Unpack(z, roots)) { scanComplete = false; continue; }
         for (auto& r : roots) {
             std::string nm = r.filename().empty() ? U8(r.parent_path().filename()) : U8(r.filename());
             fs::path d = r.filename().empty() ? r.parent_path() : r;
@@ -804,42 +633,50 @@ void Prepare(const fs::path& game, const char* loaderVersion, LogFn log) {
     }
     std::sort(all.begin(), all.end(), [](const Mod& a, const Mod& b) { return a.low < b.low; });
     g_dirs.clear(); g_handed = 0;
+    std::map<std::string, std::vector<std::string>> dependencies;
     for (auto& m : all) {
         fs::path toml = m.dir / "mod.toml";
         std::string v, from = m.zip.empty() ? "" : " (from " + m.zip + ")";
         bool hasToml = fs::is_regular_file(toml, ec);
         if (hasToml && TopKey(toml, "enabled", v) && Lower(v) == "false") { Log("mod %s%s: enabled = false, not loaded", m.name.c_str(), from.c_str()); continue; }
-        // official\<folder>\ goes to the game whether or not the mod has a mod.toml of its own beside it
+        if (fs::is_directory(m.dir / "official", ec) && !g_gameMods) {
+            Log("skip %s: the game does not advertise an official machine format", m.name.c_str());
+            continue;
+        }
         if (g_gameMods && fs::is_directory(m.dir / "official", ec)) {
-            if (gameMods.empty())
-                Log("mod %s%s: the game's mods folder is not there yet (the game makes it on its first start): start the game again", m.name.c_str(), from.c_str());
-            if (InstallOfficial(m.name, m.dir, gameMods, mine)) {
-                Log("mod %s%s: the game loads its machines itself; the loader's version of it is not loaded", m.name.c_str(), from.c_str());
-                ++g_handed;
-                continue;
-            }
+            if (InstallOfficial(m.name, m.dir, gameMods, mine)) ++g_handed;
+            continue;
+        }
+        if (hasToml && TopKey(toml, "format", v)) {
+            bool there = false;                           // also installed where the game reads it: nothing to tell
+            for (auto& t : gameMods) there |= fs::is_regular_file(t / m.dir.filename() / "mod.toml", ec);
+            Log("official: %s belongs in the folder shown on the game's MODS page%s", m.name.c_str(), there ? " (it is there too)" : "");
+            if (!there && g_gameMods) g_misplaced.push_back(m.name + (m.zip.empty() ? "" : " (in " + m.zip + ")"));
+            continue;
         }
         if (hasToml) {
-            if (TopKey(toml, "loader", v) && VersionKey(v.c_str()) > g_mine) {
-                Log("mod %s%s: needs loader %s or newer (this is %s), not loaded", m.name.c_str(), from.c_str(), v.c_str(), g_mineText.c_str());
-                g_late.push_back({ m.name, VersionKey(v.c_str()), v });
+            kit::Manifest manifest;
+            auto why = kit::Inspect(m.dir, manifest);
+            if (!why.empty()) {
+                Log("skip %s: %s", m.name.c_str(), why.c_str());
                 continue;
             }
-            auto games = GameList(toml);
+            if (!manifest.minLoader.empty() && VersionKey(manifest.minLoader.c_str()) > g_mine) {
+                Log("skip %s: needs loader %s", m.name.c_str(), manifest.minLoader.c_str());
+                g_late.push_back({ m.name, VersionKey(manifest.minLoader.c_str()), manifest.minLoader });
+                continue;
+            }
+            dependencies[m.low] = std::move(manifest.dependencies);
+            auto& games = manifest.games;
             if (!GameFits(games)) {
                 std::string l;
                 for (auto& g : games) l += (l.empty() ? "" : ", ") + g;
-                if (strict) {
-                    Log("mod %s%s: made for game %s, this is %s: not loaded (strict game versions)", m.name.c_str(), from.c_str(), l.c_str(), g_gameId.c_str());
+                if (cfg::Features().testMod != m.low) {
+                    Log("skip %s%s: requires game %s, running %s", m.name.c_str(), from.c_str(), l.c_str(), g_gameId.c_str());
                     g_wrongGame.push_back(m.name + " (made for " + l + ")");
                     continue;
                 }
-                if (!TrialAdmit(m.low, toml)) {
-                    Log("mod %s%s: made for game %s and it stopped the game on this build: still off (a new version of the mod gets another try)", m.name.c_str(), from.c_str(), l.c_str());
-                    continue;
-                }
-                Log("mod %s%s: made for game %s, this is %s: loaded on trial (turned off by itself if it stops the game)", m.name.c_str(), from.c_str(), l.c_str(), g_gameId.c_str());
-                g_trialNames.push_back(m.name + " (made for " + l + ")");
+                Log("developer: testing %s despite game mismatch (%s)", m.name.c_str(), l.c_str());
             }
         }
         // made for other loaders: say so instead of failing quietly
@@ -848,19 +685,44 @@ void Prepare(const fs::path& game, const char* loaderVersion, LogFn log) {
             Log("mod %s%s: a locked .dtenc pack for another loader, not loaded", m.name.c_str(), from.c_str());
             continue;
         }
-        if (fs::exists(m.dir / "mod.json", ec) && !fs::exists(toml, ec) && !fs::is_directory(m.dir / "override", ec))
+        if (fs::exists(m.dir / "mod.json", ec) && !hasToml && !fs::is_directory(m.dir / "override", ec)) {
             g_foreign.push_back(m.name + ": a plugin for another runtime (mod.json)");
-        g_dirs.push_back(m.dir);
-        Log("mod folder %s%s", U8(m.dir).c_str(), from.c_str());
+            continue;
+        }
+        if (IsModDir(m.dir)) g_dirs.push_back(m.dir);
     }
-    TrialWrite();
-    // copies the loader made for mods that are gone or turned off
-    for (auto& t : gameMods)
-        for (auto& e : fs::directory_iterator(t, ec)) {
-            if (!e.is_directory(ec) || !fs::is_regular_file(e.path() / ".modloader", ec) || mine.count(Wide(Lower(U8(e.path()))))) continue;
-            std::error_code e2;
-            fs::remove_all(e.path(), e2);
-            Log("mods: %s taken out of the game's mods folder (its mod is gone or turned off)", U8(e.path()).c_str());
+    // Stable topological order. Missing and circular dependencies never load.
+    auto pending = std::move(g_dirs);
+    g_dirs.clear();
+    std::set<std::string> ready;
+    while (!pending.empty()) {
+        auto n = pending.size();
+        for (auto it = pending.begin(); it != pending.end();) {
+            auto id = Lower(U8(it->filename()));
+            auto& deps = dependencies[id];
+            if (std::all_of(deps.begin(), deps.end(), [&](const auto& k){ return ready.count(k); })) {
+                Log("ready %s", id.c_str());
+                ready.insert(id);
+                g_dirs.push_back(*it);
+                it = pending.erase(it);
+            } else ++it;
+        }
+        if (pending.size() == n) break;
+    }
+    for (auto& d : pending) {
+        auto id = Lower(U8(d.filename()));
+        for (auto& k : dependencies[id]) if (!ready.count(k))
+            Log("skip %s: missing or circular dependency %s", id.c_str(), k.c_str());
+    }
+    // Never retire managed copies after an incomplete scan or a failed update.
+    g_scanComplete = scanComplete && g_broken.empty();
+    if (g_scanComplete)
+        for (auto& t : gameMods) {
+            std::vector<fs::path> retired;
+            for (auto& e : fs::directory_iterator(t, ec))
+                if (e.is_directory(ec) && !mine.count(Wide(Lower(U8(e.path())))) &&
+                    fs::is_regular_file(e.path() / ".modloader", ec)) retired.push_back(e.path());
+            for (auto& p : retired) official::Retire(p, Log);
         }
 }
 
@@ -896,7 +758,11 @@ std::string DirA(const char* name) {
     return s + "\\";
 }
 
-void Report(int updatedTo) {
+bool ScanComplete() { return g_scanComplete; }
+bool NeedsReport() {
+    return !g_misplaced.empty() || !g_foreign.empty() || !g_broken.empty() || !g_oldFormat.empty() || !g_wrongGame.empty() || !g_late.empty();
+}
+void Report() {
     std::error_code ec;
     if (fs::exists(g_game / "modloader_dt.exe", ec))
         g_foreign.push_back("modloader_dt.exe (another mod loader's launcher, next to dirttown.exe)");
@@ -907,47 +773,23 @@ void Report(int updatedTo) {
              "are folders or zips in mods with a mod.toml.";
         Notice(key, t);
     }
-    const char* where = "\n\nThe game's MODS button only lists mods in the game's own format. Mods for this loader go in the mods "
-                        "folder next to dirttown.exe (Steam: right-click Dirt Town > Manage > Browse local files).";
-    if (!g_moved.empty()) {
-        std::string t = "These mods were in the game's own mods folder (AppData), where the game does not load them. They are "
-                        "moved to the mods folder next to dirttown.exe now, and load from there:\n", key = "moved";
-        for (auto& m : g_moved) { t += "\n  - " + m; key += "|" + m; }
-        Notice(key, t + where);
-    }
-    if (!g_stuck.empty()) {
-        std::string t = "These mods are in the game's own mods folder (AppData), where the game does not load them:\n", key = "stuck";
-        for (auto& m : g_stuck) { t += "\n  - " + m; key += "|" + m.substr(0, m.find(':')); }
-        Notice(key, t + where);
-    }
     if (!g_broken.empty()) {
-        std::string t = "These zips in mods could not be used:\n", key = "broken";
+        std::string t = "These packages could not be installed. See mods/modloader.log for details.\n", key = "broken";
         for (auto& b : g_broken) { t += "\n  - " + b; key += "|" + b; }
-        t += "\n\nDownload them again, or unzip them into mods yourself.";
+        Notice(key, t);
+    }
+    if (!g_misplaced.empty()) {
+        std::string t = "These mods are in the wrong folder, so Dirt Town does not load them:\n", key = "misplaced";
+        for (auto& m : g_misplaced) { t += "\n  - " + m; key += "|" + m; }
+        t += "\n\nThey are made for the game's own MODS page. Move each mod's folder (unzipped) into the folder shown there";
+        t += (g_gameFolder.empty() ? std::string() : ":\n" + g_gameFolder) + "\n\nThen start the game again.";
         Notice(key, t);
     }
     if (!g_oldFormat.empty()) {
-        std::string t = "These mods carry machines in an older format of the game's own mods. This game reads mod format " +
-                        std::to_string(g_gameFormat) + ", so their machines are not copied to the game's mods folder and are "
-                        "not at the station:\n", key = "format" + std::to_string(g_gameFormat);
+        std::string t = "These packages have no machine for the game's format " +
+                        std::to_string(g_gameFormat) + ".\n", key = "format" + std::to_string(g_gameFormat);
         for (auto& o : g_oldFormat) { t += "\n  - " + o; key += "|" + o; }
         t += "\n\nWait for an update of the mod made for this version of Dirt Town.";
-        Notice(key, t);
-    }
-    if (!g_trialNames.empty()) {
-        std::string t = "These mods are made for another version of Dirt Town. They are loaded anyway, most mods still work "
-                        "after a game update:\n", key = "trial:" + g_gameId;
-        for (auto& w : g_trialNames) { t += "\n  - " + w; key += "|" + w; }
-        t += "\n\nIf one of them stops the game, the loader turns it off by itself the next time and tells you. "
-             "A new version of that mod gets another try.";
-        Notice(key, t);
-    }
-    if (!g_turnedOff.empty()) {
-        std::string t = "The game stopped while these mods, made for another version of Dirt Town, were on trial. They are "
-                        "turned off for this version of the game:\n", key = "off:" + g_gameId;
-        for (auto& w : g_turnedOff) { t += "\n  - " + w; key += "|" + w; }
-        t += "\n\nWhen the mod gets an update it is tried again. To try the same version again, delete "
-             "mods\\.data\\loader_turned_off.txt.";
         Notice(key, t);
     }
     if (!g_wrongGame.empty()) {
@@ -959,13 +801,11 @@ void Report(int updatedTo) {
              "Properties > Betas.";
         Notice(key, t);
     }
-    std::string now, later, key = "newer";
+    std::string later, key = "newer";
     for (auto& l : g_late) {
-        (l.need <= updatedTo ? now : later) += "\n  - " + l.name + " (needs " + l.text + ")";
+        later += "\n  - " + l.name + " (needs " + l.text + ")";
         key += "|" + l.name + "@" + l.text;
     }
-    if (!now.empty())
-        Notice(key + "|restart", "The mod loader updated itself just now. Close the game and start it again to load:\n" + now);
     if (!later.empty())
         Notice(key, "These mods need a newer Dirt Town Mod Loader than this one (" + g_mineText + "), so they are not loaded:\n" + later +
                "\n\nInstall the newest loader: its version.dll goes next to dirttown.exe.");
@@ -979,6 +819,7 @@ std::string Sha256File(const fs::path& p) {
         if (FILE* f = _wfopen(p.c_str(), L"rb")) {
             std::vector<uint8_t> b(1 << 20); size_t n; bool ok = true;
             while (ok && (n = fread(b.data(), 1, b.size(), f)) > 0) ok = BCryptHashData(h, b.data(), (ULONG)n, 0) == 0;
+            if (ferror(f)) ok = false;
             fclose(f);
             uint8_t d[32];
             if (ok && BCryptFinishHash(h, d, 32, 0) == 0) { char x[3]; for (auto c : d) { snprintf(x, sizeof x, "%02x", c); hex += x; } }

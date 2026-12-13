@@ -1,0 +1,43 @@
+"""Optional Windows smoke check against the local game. --version never opens a site."""
+import os, shutil, subprocess, tempfile
+from pathlib import Path
+build = Path(__file__).resolve().parents[1]/'build/v4'
+game = build.parents[3]
+assert (game/'dirttown.exe').is_file(), game
+with tempfile.TemporaryDirectory(dir=build,prefix='version-') as tmp:
+    root = Path(tmp)
+    for name in ['steam_api64.dll','dirttown.exe']:
+        shutil.copyfile(game/name,root/name)
+    shutil.copyfile(build/'version.dll',root/'version.dll')
+    (root/'profile/Dirt Town/123/mods').mkdir(parents=True)
+    (root/'profile/Dirt Town/123/sites').mkdir()
+    (root/'mod_configs').mkdir()
+    # A fixture declares SDK events without loading third-party code.
+    for name,options in [('core',''),('spawner','spawner = true'),('script','extended luau = true'),('dev','modder mode = true'),('all','spawner = true\nextended luau = true\nmodder mode = true'),('data','')]:
+        (root/'mod_configs/mod_loader.ini').write_text(options)
+        if name == 'all':
+            example=root/'mods/events'
+            example.mkdir()
+            (example/'mod.toml').write_text('events=["tick","draw_item","frame","camera","cab_screen"]\n')
+        if name == 'data':
+            example.rename(root/'mods/_events')
+            shutil.copyfile(game/'data.pack',root/'data.pack')
+            example=root/'mods/test'
+            example.mkdir()
+            (example/'mod.toml').write_text('[[site_edit]]\nfile="machines/dirtbike.toml"\nfind="mass = 190"\nreplace="mass = 180"\n')
+        result = subprocess.run([root/'dirttown.exe','--version'],cwd=root,capture_output=True,timeout=25,
+                               env={**os.environ,'APPDATA':str(root/'profile'),'LOCALAPPDATA':str(root/'local')})
+        log=(root/'mods/modloader.log').read_text(encoding="utf-8",errors="replace")
+        print(name, result.returncode, [s for s in log.splitlines() if s.startswith(('Plan:','kit: game ','spawner: on','Files and official','luau: math.abs','Unsupported build'))])
+        assert result.returncode==0 and 'startup stopped' not in log and 'CRASH:' not in log, log[-1200:]
+        if name in ('core','data'):
+            assert 'Gameplay integration inactive' in log and 'kit: game ' not in log
+            if name == 'data':
+                assert 'file reader hooked' in log and 'mass = 180' in (root/'mods/.cache/machines/dirtbike.toml').read_text()
+        else:
+            assert 'Unsupported build' not in log and 'kit: game ' in log
+            assert ('spawner: on' in log)==(name in ('spawner','all'))
+            assert ('API found and checked' in log)==(name in ('script','all'))
+
+            if name == 'all':
+                assert 'tick draw_item frame spawner cab_screen camera' in log, log

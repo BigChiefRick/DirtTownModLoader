@@ -1,12 +1,8 @@
-# Luau scripts with the loader
+# Extended Luau (optional)
 
-Dirt Town runs the scripts of its own mod format (a `.luau` file named by an item's `[scripts]` table in format 2, or
-`[script]` / `[render]` in format 1, see [OFFICIAL_MODS.md](OFFICIAL_MODS.md)) in a sandbox: a script sees only its own machine, through the game's
-`machine` table. With the Mod Loader installed (2.3.0 or newer), every such script also gets the global table
-`loader`, and whatever tables code mods add (see [For code mods](#for-code-mods)).
-
-This is the start of a larger plan: the loader will open more of the game to scripts, one system at a time (the
-world, terrain, other machines, the economy, weather, the camera). [ROADMAP.md](ROADMAP.md) lists what comes next.
+Dirt Town provides its own machine scripting API. Start with [the game format](OFFICIAL_MODS.md).
+For extra tables on a supported build, set `extended luau = true` in `mod_configs/mod_loader.ini` and restart.
+This applies to all installed scripts. Enable it only with trusted packages. The F10 menu is independent.
 
 ## Contents
 
@@ -23,7 +19,7 @@ world, terrain, other machines, the economy, weather, the camera). [ROADMAP.md](
 
 ## Using it
 
-Nothing to switch on. Check that the table is there, so the mod still works for players without the loader:
+Check that the table is there, so the mod still works for players without the loader:
 
 ```lua
 if loader then
@@ -44,7 +40,7 @@ Do not name a variable `loader` yourself: it would hide the table in that part o
 
 | Name | Where | What |
 | --- | --- | --- |
-| `loader.version` | anywhere | The loader's version, `"2.4.0"`. |
+| `loader.version` | anywhere | The loader's version, `"4.0.0"`. |
 | `loader.game_id` | anywhere | The game build's id, the 12 hex digits on the main menu (`"6567e33bb70c"`). |
 | `loader.game_version` | anywhere | The game's version, `"0.2.0"`. |
 | `loader.log(...)` | anywhere | Writes its arguments, as `tostring` shows them, to `mods\modloader.log` as `luau: ...`. |
@@ -66,7 +62,7 @@ Do not name a variable `loader` yourself: it would hide the table in that part o
 
 ## The `world` table
 
-The site: what is on it and what scripts may change. Like `loader`, it is there in every script with loader 2.3.0 or newer; check `if world then`.
+The site: what is on it and what scripts may change. It requires extended Luau. Check `if world then`.
 The readers give what this player's game holds right now and return nil before a site runs. The functions that
 change something (`move`, `remove`, `complete_job`, `add_money`, `set_weather`) act on the host's game only; on a
 guest's game they do nothing. See [Multiplayer](#multiplayer-and-players-without-the-loader).
@@ -85,7 +81,7 @@ guest's game they do nothing. See [Multiplayer](#multiplayer-and-players-without
 | `world.add_money(amount)` | Adds to it (a negative amount takes) and returns the new balance. The site saves it. In a game with others, call it on the host's game: the host keeps the money. |
 | `world.move(name, x, z [, yaw])` | Puts a machine down at (x, z), facing `yaw` degrees, with the game's own put-down (the ground's height; what it carries comes along). It runs in the next frame, not inside the script; true when queued, false for no machine of that name. The log says `kit: <name> moved by a script to (x, z)`. |
 | `world.info(name)` | Another machine's readings, the same ones its own script gets from `machine.*`: `{ name, running, rpm, speed, forward_speed, throttle, load, wet, occupied, stalled, towing }`. Only for machines made in the game's machine format (like the script's own machine); the game's built-in machines (dozer, walkers, hooklifts...) give nil, their readings are kept elsewhere. |
-| `world.events([cursor])` | What happened on the site since `cursor`: a list of `{ n, kind, name, tick }` and the new cursor. `kind` is `"added"` / `"removed"` (a machine came onto or left the site; `name` is the machine), `"boarded"` / `"left"` (the machine `loader.controlled()` names changed; on foot is no machine) or `"site"` (`name` is `"entered"` or `"left"`). Call it with no cursor to get only the cursor (start from now), then pass the cursor back each time. The loader looks once a tick and keeps the last 256 events. Loader 2.4.0. |
+| `world.events([cursor])` | What happened on the site since `cursor`: a list of `{ n, kind, name, tick }` and the new cursor. `kind` is `"added"` / `"removed"` (a machine came onto or left the site; `name` is the machine), `"boarded"` / `"left"` (the machine `loader.controlled()` names changed; on foot is no machine) or `"site"` (`name` is `"entered"` or `"left"`). Call it with no cursor to get only the cursor (start from now), then pass the cursor back each time. After the first request the loader looks once a tick and keeps the last 256 events. Loader 2.4.0. |
 | `world.set_weather{ season, temperature, rain, snowfall, wetness }` | Holds the given values on the site every tick (the rest stay the game's), the same values the game's own season choice sets, and starts or stops the rain and snow with them; `world.set_weather(nil)` gives the weather back to the game. On staging 0.2.0 the game shows no falling snow or rain for any weather, its own included: lying snow comes only from a site's starting snow row. On this player's game only. |
 
 ```lua
@@ -145,8 +141,13 @@ if store then
     store.set("my_mod", "runs", runs)
     loader.gauge("my_mod_fuel", "fuel", machine.fuel and machine.fuel() or 0, 0, 1)
 end
-local cursor = world and world.events() and select(2, world.events())
+local cursor
+if world and world.events then
+    local _, latest = world.events()
+    cursor = latest
+end
 function step(dt)
+    if not cursor then return end
     local list
     list, cursor = world.events(cursor)
     for _, e in list do
@@ -172,7 +173,7 @@ are how a script reads the others.
 
 ## Multiplayer and players without the loader
 
-The game checks that every player has the same mods, file for file. It does not check the loader. So:
+Staging2 `3c3449b46d64` can use the host's native mods for a session. A guest may have different local mods and no loader. Extended Luau applies to the whole scripting environment. Turn it off and restart before joining a host whose scripts you do not trust.
 
 - A script must work when `loader` is nil, as above. Players without the loader still have the mod's machine
   and its own features.

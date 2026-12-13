@@ -8,6 +8,7 @@
 // order() (kit_thunks.asm KitCallOrder), so loose boxes, mod trailers and "Bring to me" work as they did on F6.
 #include "kit_spawner.h"
 #include "kit.h"
+#include "kit_catalog.h"
 #include "inspector.h"
 #include "luau_bridge.h"
 #include "net.h"
@@ -45,8 +46,7 @@ uint8_t* g_ib;
 bool g_on = false;
 char g_keyName[16] = "F10";                               // mod_configs\mod_loader.ini "spawner menu"
 
-struct Row { const void* row; const char* name; const char* display; uint64_t type; std::string mod, cls; };
-std::vector<Row> g_rows;
+StationCatalog g_catalog;
 
 bool Bytes(uint32_t at, const char* hex) {           // hex with ".." for a byte that may be anything
     for (size_t i = 0; hex[i * 2] && hex[i * 2 + 1]; i++) {
@@ -339,34 +339,6 @@ void Order(std::uintptr_t site, const Row& r) {
     Log("spawner: %s (%s), nothing new came: %s", r.display, r.name, why);
 }
 
-// the light build: the rows are the station's catalog (the game's own, then its mods' items), read once in a site
-// (the game builds it once, after the mods are loaded)
-void LightRows(std::uintptr_t site) {
-    static uint32_t have = 0;
-    if (!site) return;
-    const uint8_t* rows = nullptr; uint32_t stock = 0;
-    const uint32_t n = kit::bring::Catalog(&rows, &stock);
-    if (!rows || n == have) return;
-    have = n;
-    g_rows.clear();
-    for (uint32_t i = 0; i < n; i++) {
-        const uint8_t* r = rows + i * 0x20;
-        Row x{ r, *(const char* const*)r, *(const char* const*)(r + 8), *(const uint64_t*)(r + 0x18) & 0xFFFF, i < stock ? "" : "mod", "" };
-        if (!x.name || !x.display || !*x.name) continue;
-        if (x.type != 0x100 && x.type != 0x101 && x.type != 0x102 && x.type != 0x1) continue;
-        if (i < stock && x.type == 0x100) {
-            if (const auto* replacement = kit::FindSpawnerReplacement(x.name)) {
-                x.display = replacement->display.c_str();
-                x.mod = replacement->mod;
-                Log("spawner: From mods: %s (%s)", x.display, x.name);
-            }
-        }
-        x.cls = x.name;                                  // a row's name is its kind (a mod's item: its id)
-        g_rows.push_back(x);
-    }
-    Log("spawner: the station's catalog: %u rows (%u from mods), %zu on the sheet", n, n > stock ? n - stock : 0, g_rows.size());
-}
-
 // ---- the self-test: mods\spawner_test.txt (any text; "attachments" in it adds the attachment rows) starts it in a site.
 // Each machine and trailer row, one after the other, the way the sheet does it: Bring to me, then 3 s later Remove,
 // then 3 s later a look at what is left. One line per row in mods\spawner_test_result.txt and the log ("spawntest:").
@@ -374,6 +346,7 @@ void LightRows(std::uintptr_t site) {
 struct SelfTest {
     bool on = false; size_t next = 0; int phase = 0; ULONGLONG at = 0; int saveDeliver = 0;
     bool attachments = false; int pass = 0, fail = 0, skip = 0;
+    uintptr_t site = 0;
     std::vector<size_t> todo; std::string before, ordered, removed, made; FILE* out = nullptr;
 };
 SelfTest g_st;
@@ -400,11 +373,12 @@ void TestLine(const char* fmt, ...) {
     if (g_st.out) { fprintf(g_st.out, "%s\n", t); fflush(g_st.out); }
 }
 void SelfTestStart(std::uintptr_t site, const std::string& args) {
-    if (g_light) LightRows(site);
+    if (g_light) g_catalog.Refresh(site, Log, true);
     g_st = SelfTest{};
+    g_st.site = site;
     g_st.attachments = args.find("attachments") != std::string::npos;
-    for (size_t i = 0; i < g_rows.size(); i++) {
-        const Row& r = g_rows[i];
+    for (size_t i = 0; i < g_catalog.items.size(); i++) {
+        const Row& r = g_catalog.items[i];
         if (r.cls.empty() || r.type == 0x1) continue;  // loose items outside station ownership
         if (r.type == 0x101 && !g_st.attachments) continue;
         g_st.todo.push_back(i);
@@ -418,13 +392,17 @@ void SelfTestStart(std::uintptr_t site, const std::string& args) {
 }
 void SelfTestStep(std::uintptr_t site) {
     if (!g_st.on || GetTickCount64() < g_st.at) return;
-    if (!site) { TestLine("left the site: stopped after %zu rows", g_st.next); g_st.on = false; }
-    else if (g_st.next >= g_st.todo.size()) {
+    if (site && g_st.site == site) g_catalog.Refresh(site, Log);
+    if (!site || g_st.site != site) { TestLine("left the site: stopped after %zu rows", g_st.next); g_st.on = false; }
+    else if (g_st.next < g_st.todo.size() && g_st.todo[g_st.next] >= g_catalog.items.size()) {
+        TestLine("catalog changed: stopped");
+        g_st.on = false;
+    } else if (g_st.next >= g_st.todo.size()) {
         TestLine("done: %d PASS, %d FAIL, %d SKIP (the game cannot spawn those)", g_st.pass, g_st.fail, g_st.skip);
         g_st.on = false;
     }
     if (!g_st.on) { g_deliver = g_st.saveDeliver; if (g_st.out) fclose(g_st.out); g_st.out = nullptr; return; }
-    const Row& r = g_rows[g_st.todo[g_st.next]];
+    const Row& r = g_catalog.items[g_st.todo[g_st.next]];
     if (g_st.phase == 0) {                                 // bring to me
         g_st.before = Joined(NameList(site));
         g_note[0] = 0;
@@ -479,7 +457,9 @@ void SelfTestPoll(std::uintptr_t site) {
 }
 
 void Sheet(std::uintptr_t site) {
-    if (g_light) LightRows(site);
+    static int lastSheetFrame = -2;
+    if (g_light) g_catalog.Refresh(site, Log, ImGui::GetFrameCount() != lastSheetFrame + 1);
+    lastSheetFrame = ImGui::GetFrameCount();
     ImGuiIO& io = ImGui::GetIO();
     const ImVec2 disp = io.DisplaySize;
     const float k = g_k, clipRoom = 26.0f * k;
@@ -574,7 +554,7 @@ void Sheet(std::uintptr_t site) {
         ImDrawList* cl = ImGui::GetWindowDrawList();
         auto inTab = [](const Row& r) { return r.type == kTabType[g_tab] || (g_tab == 1 && r.type == 0x1); };
         int mods = 0, stock = 0;
-        for (const Row& r : g_rows) if (inTab(r)) (r.mod.empty() ? stock : mods)++;
+        for (const Row& r : g_catalog.items) if (inTab(r)) (r.mod.empty() ? stock : mods)++;
         // the mods' rows first, then the game's own folded away under a bar (open it to see them)
         for (int pass = 0; pass < 2; pass++) {
             if (pass == 0) {
@@ -588,7 +568,7 @@ void Sheet(std::uintptr_t site) {
                 if (!g_stockOpen[g_tab]) break;
                 ImGui::Dummy(ImVec2(0, 2 * k));
             }
-            for (const Row& r : g_rows) {
+            for (const Row& r : g_catalog.items) {
                 if (!inTab(r) || r.mod.empty() != (pass == 1)) continue;
                 ImGui::PushID(r.row);
                 ImVec2 p = ImGui::GetCursorScreenPos(); float full = ImGui::GetContentRegionAvail().x, rh = RowH();
@@ -791,42 +771,44 @@ bool OurWindow() { DWORD pid = 0; GetWindowThreadProcessId(GetForegroundWindow()
 void FrameImpl(std::uintptr_t site) {
     static bool last = false;
     bool fg = OurWindow();
-    // the key: mod_configs\mod_loader.ini (an edit there counts within a second)
-    cfg::Hotkey spawnKey = cfg::Key("mod_loader", "spawner menu");
-    snprintf(g_keyName, sizeof g_keyName, "%s", cfg::Name(spawnKey).c_str());
-    bool down = fg && (!g_light || g_lightSheet) && cfg::Held(spawnKey);
-    if (down && !last) g_spawnerOpen ^= 1;
-    last = down;
-    {                                                      // scripts' loader.spawn (luau_bridge.cpp)
+    if (g_lightSheet) {
+        auto key = cfg::Key("mod_loader", "spawner menu");
+        snprintf(g_keyName, sizeof g_keyName, "%s", cfg::Name(key).c_str());
+        bool down = fg && cfg::Held(key);
+        if (down && !last) g_spawnerOpen ^= 1;
+        last = down;
+    }
+    const bool scripts = luau::Api() != nullptr;
+    if (scripts) {
         char item[64]; bool station = false; float mv[4];
         while (site && luau::TakeSpawn(item, sizeof item, &station, mv)) {
             if (mv[0] == 3) { luau::CompleteNow(site, item); continue; }
             if (mv[0] == 2) { luau::RemoveNow(site, item); continue; }
             if (mv[0] != 0) { kit::bring::MoveTo(site, item, mv[1], mv[2], mv[3]); continue; }
-            if (g_light) LightRows(site);
+            if (g_light) g_catalog.Refresh(site, Log, true);
             const Row* hit = nullptr;
-            for (auto& r : g_rows) if (!strcmp(r.name, item)) { hit = &r; break; }
+            for (auto& r : g_catalog.items) if (!strcmp(r.name, item)) { hit = &r; break; }
             if (!hit) { Log("spawner: loader.spawn(\"%s\"): no such item in the shop", item); continue; }
             const int keep = g_deliver; g_deliver = station ? 1 : 0;
             Order(site, *hit);
             g_deliver = keep;
         }
     }
-    SelfTestPoll(site);                                    // mods\spawner_test.txt: every row ordered and removed
+    if (cfg::ModderMode() && g_lightSheet) SelfTestPoll(site);
     // passing notes: the mods' (ModLoaderApi Toast) come up on the slip
     if (const char* t = ml::TakeToast()) { snprintf(g_toast, sizeof g_toast, "%s", t); g_toastAt = GetTickCount64(); }
     bool toast = g_toastAt && GetTickCount64() - g_toastAt < (g_toastAt == g_toastLong ? 6000u : 2500u);
     MLCard cards[4];
     int ncards = fg ? ml::Cards(cards, 4) : 0;
     bool mods = ml::Wants(ML_FRAME);
-    bool insp = inspector::Poll(fg);                       // F9, the inspector (inspector.cpp)
+    bool insp = cfg::ModderMode() && inspector::Poll(fg);
     static char shows[16][208];
-    int nshows = luau::Shows(shows, 16);                   // scripts' loader.show lines
+    int nshows = scripts ? luau::Shows(shows, 16) : 0;
     ImGuiContext* ctx0 = *(ImGuiContext**)(g_ib + kGImGui);
     static luau::MarkerOut marks[32];
-    int nmarks = ctx0 ? luau::Markers(marks, 32, ctx0->IO.DisplaySize.x, ctx0->IO.DisplaySize.y) : 0;
+    int nmarks = scripts && ctx0 ? luau::Markers(marks, 32, ctx0->IO.DisplaySize.x, ctx0->IO.DisplaySize.y) : 0;
     static luau::GaugeOut gauges[12];
-    int ngauges = luau::Gauges(gauges, 12);               // scripts' loader.gauge bars
+    int ngauges = scripts ? luau::Gauges(gauges, 12) : 0;               // scripts' loader.gauge bars
     if (!g_spawnerOpen && !toast && !ncards && !mods && !insp && !nshows && !nmarks && !ngauges) return;
     ImGuiContext* ctx = *(ImGuiContext**)(g_ib + kGImGui);
     if (!ctx || !ctx->WithinFrameScope) return;
@@ -955,12 +937,11 @@ extern "C" void KitHudLate(std::uintptr_t site) {        // the debug overlay is
     int f = -1;
     __try { f = ImGuiFrame(); } __except (EXCEPTION_EXECUTE_HANDLER) { return; }
     if (f == g_hudFrame) return;
-    if (!kit::spawner::LightSheetOn()) KitBringFrame(site);   // (KitSpawnerFrame does it on the light build)
     KitSpawnerFrame(site);
 }
 extern "C" void KitSpawnerFrame(std::uintptr_t site) {
     if (!kit::spawner::On()) return;
     __try { g_hudFrame = ImGuiFrame(); } __except (EXCEPTION_EXECUTE_HANDLER) {}
-    if (kit::spawner::LightSheetOn()) KitBringFrame(site);   // (the full build's HUD thunk calls it itself)
+    if (kit::spawner::LightSheetOn() || luau::Api() || cfg::ModderMode()) KitBringFrame(site);
     __try { kit::spawner::FrameImpl(site); } __except (EXCEPTION_EXECUTE_HANDLER) { g_spawnerOpen = 0; }
 }

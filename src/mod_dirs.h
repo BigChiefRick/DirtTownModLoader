@@ -20,7 +20,7 @@ using LogFn = void (*)(const char* fmt, ...);
 
 // once, first thing at start: unpacks the zips, lists the mods
 void Prepare(const std::filesystem::path& game, const char* loaderVersion, LogFn log);
-// every mod folder that loads, by name (a folder before a zip of the same name)
+// every mod folder that loads, in dependency order (a folder beats a zip of the same name)
 const std::vector<std::filesystem::path>& Dirs();
 // how many of those are mods a player installed: a mod.toml, an override or sites folder, or a code .dll in it
 // (not the loader's own notes folder, not a folder of other files)
@@ -31,15 +31,16 @@ const char* LoaderVersion();
 std::filesystem::path Dir(const std::string& name);
 // the same as a plain string with the backslash at the end ("" when not installed), for fopen
 std::string DirA(const char* name);
-// once the loader knows whether it updated itself (updatedTo: that loader's VersionKey, else 0): tells the player
-// about mods made for other loaders and mods that need a newer loader
-void Report(int updatedTo);
+// Report skipped packages after early initialization.
+bool NeedsReport();
+// Only clean up profile copies after successful discovery.
+bool ScanComplete();
+void Report();
 // the game that runs: its own build id ("9b728dc85f75", the 12 hex digits its main menu shows; "" when not found),
 // its version ("0.1.0"), and from Steam the branch picked for it ("public", "staging"; "" not from Steam) and the
 // Steam build id ("27184849"). Read by Prepare.
 const std::string& GameId();
-// mods made for another game build run on trial until the game has run 10 minutes or exits cleanly
-void TrialPassed();
+
 const std::string& GameNumber();
 const std::string& SteamBranch();
 const std::string& SteamBuild();

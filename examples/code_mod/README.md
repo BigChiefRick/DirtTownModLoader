@@ -43,7 +43,7 @@ C runtime into the DLL, so players need nothing else installed.
 
 ## What to look at in hello.cpp
 
-- `MLBind()` returns null when the game runs without the loader 2.0: the mod then does nothing.
+- `MLBind()` returns null when the game runs without a compatible loader: the mod then does nothing.
 - `Subscribe` returns 0 when the event's hook is not in: the event is missing from `events = [...]`, the game is not
   the loader's build, or the game's code there is not what the loader knows.
 - `KeyPressed` is true once per key press; `KeyName` gives the key as the player set it, for on-screen text.

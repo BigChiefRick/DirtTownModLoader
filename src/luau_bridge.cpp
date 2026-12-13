@@ -11,6 +11,7 @@
 // refers to the string "dig.handles" and calls luaL_sandbox (a function that starts with a lua_pushnil call).
 // A new game build moves all of these, and the loader follows them.
 #include "luau_bridge.h"
+#include <atomic>
 #include "net.h"
 #include "ml_api.h"
 #include "../sdk/modloader.h"
@@ -1079,12 +1080,11 @@ struct StoreMod { std::map<std::string, StoreVal> v; bool loaded = false, dirty 
 std::map<std::string, StoreMod> g_store;
 std::mutex g_storeLock;
 ULONGLONG g_storeAt = 0;
-std::string StorePath(const std::string& mod) {
+std::wstring StorePath(const std::string& mod) {
     wchar_t w[MAX_PATH]; GetModuleFileNameW(nullptr, w, MAX_PATH);
     std::wstring p(w); p = p.substr(0, p.find_last_of(L"\\/") + 1) + L"mods\\.data";
     CreateDirectoryW(p.c_str(), nullptr);
-    std::string a(p.begin(), p.end());
-    return a + "\\" + mod + ".txt";
+    return p + L"\\" + std::wstring(mod.begin(), mod.end()) + L".txt";
 }
 bool StoreName(const char* m) {
     if (!m || !*m || strlen(m) > 64) return false;
@@ -1095,7 +1095,7 @@ StoreMod& StoreGet(const std::string& mod) {
     StoreMod& s = g_store[mod];
     if (s.loaded) return s;
     s.loaded = true;
-    FILE* f = fopen(StorePath(mod).c_str(), "rb");
+    FILE* f = _wfopen(StorePath(mod).c_str(), L"rb");
     if (!f) return s;
     char line[4200];
     while (fgets(line, sizeof line, f)) {
@@ -1120,10 +1120,9 @@ void StoreFlush(bool now) {
     g_storeAt = t;
     for (auto& [mod, s] : g_store) {
         if (!s.dirty) continue;
-        s.dirty = false;
-        std::string p = StorePath(mod), tmp = p + ".tmp";
-        FILE* f = fopen(tmp.c_str(), "wb");
-        if (!f) { Log("store: %s: could not write %s", mod.c_str(), p.c_str()); continue; }
+        std::wstring p = StorePath(mod), tmp = p + L".tmp";
+        FILE* f = _wfopen(tmp.c_str(), L"wb");
+        if (!f) { Log("store: %s: could not write %ls", mod.c_str(), p.c_str()); continue; }
         for (auto& [k, v] : s.v) {
             if (v.t == 'n') fprintf(f, "%s=n:%.17g\n", k.c_str(), v.n);
             else if (v.t == 'b') fprintf(f, "%s=b:%d\n", k.c_str(), v.n != 0);
@@ -1132,8 +1131,9 @@ void StoreFlush(bool now) {
                 fprintf(f, "%s=s:%s\n", k.c_str(), e.c_str());
             }
         }
-        fclose(f);
-        MoveFileExA(tmp.c_str(), p.c_str(), MOVEFILE_REPLACE_EXISTING);
+        bool ok = !ferror(f);
+        if (!fclose(f) && ok && MoveFileExW(tmp.c_str(), p.c_str(), MOVEFILE_REPLACE_EXISTING)) s.dirty = false;
+        else Log("store: save failed for %s, will retry", mod.c_str());
     }
 }
 struct StoreAtExit { ~StoreAtExit() { __try { StoreFlush(true); } __except (EXCEPTION_EXECUTE_HANDLER) {} } } g_storeAtExit;
@@ -1194,6 +1194,8 @@ std::int64_t g_evN = 0;
 SRWLOCK g_evLock = SRWLOCK_INIT;
 std::vector<std::string> g_evMachines;
 std::string g_evInside;
+// Only retain history once a consumer has asked for an event cursor.
+std::atomic<bool> g_watchEvents{false};
 void EvAdd(const char* kind, const std::string& name, std::int32_t tick) {
     AcquireSRWLockExclusive(&g_evLock);
     g_events.push_back({ ++g_evN, kind, name, tick });
@@ -1235,6 +1237,7 @@ void EvPoll(std::uintptr_t site, bool newSite) {
     }
 }
 int WorldEvents(void* L) {
+    g_watchEvents.store(true, std::memory_order_relaxed);
     bool from = L_.type(L, 1) == 3;
     std::int64_t since = from ? (std::int64_t)L_.checknumber(L, 1) : 0;
     AcquireSRWLockShared(&g_evLock);
@@ -1357,6 +1360,7 @@ void OnSandbox(void* L) {
 
 // ---- MLApi.LuauFunction
 int ApiLuauFunction(const char* mod, const char* lib, const char* name, int (*fn)(void*)) {
+    if (!g_ready) return 0;
     const char* m = mod ? mod : "?";
     if (!lib || !*lib || !name || !*name || !fn) { Log("%s: LuauFunction: no lib, name or function", m); return 0; }
     if (Reserved(lib) || !strcmp(lib, "store")) { Log("%s: LuauFunction %s.%s: %s is the game's own", m, lib, name, lib); return 0; }
@@ -1422,9 +1426,12 @@ std::uint32_t SpawnBesideRva() { return g_ss.spawnBeside; }
 namespace luau {
 void SetSite(std::uintptr_t site) {
     bool changed = site != g_site;
-    if (changed) { g_wh = {}; g_held.clear(); g_siteAt = GetTickCount64(); if (site) Log("luau: site %p", (void*)site); }
+    if (!g_ready) { g_site = site; return; }
+    if (changed) { g_wh = {}; g_held.clear(); g_siteAt = GetTickCount64(); }
     g_site = site;
-    __try { EvPoll(site, changed); } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    if (g_watchEvents.load(std::memory_order_relaxed)) {
+        __try { EvPoll(site, changed); } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    }
     StoreFlush(changed); ApplyWeather(); if (site) ApplyHeldEdits();
 }
 int Shows(char (*out)[208], int max) {
@@ -1534,10 +1541,14 @@ bool TakeSpawn(char* item, int n, bool* station, float* move) {
     return any;
 }
 
-bool Init(std::uint8_t* game, void (*log)(const char*, ...), const MLApi* api) {
+void InitSession(std::uint8_t* game, void (*log)(const char*, ...), const MLApi* api) {
     if (log) Log = log;
     g_ib = game; g_api = api;
     Sections();
+    FindSession();
+}
+
+bool Init(std::uint8_t* game, void (*log)(const char*, ...), const MLApi* api) {
     auto mathR = FindReg("abs", "acos");
     auto baseR = FindReg("assert", "error");
     auto strR = FindReg("byte", "char");
@@ -1630,7 +1641,6 @@ bool Init(std::uint8_t* game, void (*log)(const char*, ...), const MLApi* api) {
         if (!*p) { Log("luau: one of the C API functions was not found (slot %d): no Luau for mods", (int)(p - (void**)&g_lua)); return false; }
     g_ready = true;
     FindSiteFields();
-    FindSession();
     FindTerrain();
     FindTerrainEdit();
     FindJobs();

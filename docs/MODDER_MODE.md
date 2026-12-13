@@ -1,33 +1,16 @@
-# Modder mode
+# Developer options
 
-The loader is two things: a mod loader for players, and a set of tools for people who make mods. Players only
-need the first. The tools stay off until you turn on **modder mode**.
+You can create and run mods with developer tools off. To inspect a site, edit the existing lines in `mod_configs/mod_loader.ini`, save and restart on a [recognized build](GAME_VERSIONS.md).
 
-## Turning it on
-
-In `mod_configs\mod_loader.ini` (next to `dirttown.exe`; the loader writes the file on the first start):
-
-```
+```ini
 modder mode = true
+inspector key = Ctrl+F6
+hot reload = false
+test mod =
 ```
 
-Restart the game. `mods\modloader.log` says `modder mode on`.
+- Open the [inspector](INSPECTOR.md) with Ctrl+F6 in a site.
+- Set `hot reload = true` to reload [compatible native plugins](HOT_RELOAD.md). Restart for loader manifest and event changes. Use the game's Reload button for directly installed machines on the new staging2 build.
+- Set `test mod = my_folder` for one package you are porting. It ignores only that folder's game pin, for as long as the setting remains. File, dependency, machine-format and runtime checks still apply. Use a disposable profile and clear the value afterward.
 
-## What it turns on
-
-| Tool | Setting (only read with modder mode on) | Default |
-| --- | --- | --- |
-| The inspector: the site's machines and their memory, live ([INSPECTOR.md](INSPECTOR.md)) | `inspector key` | `Ctrl+F6` |
-| Hot reload of code mods ([HOT_RELOAD.md](HOT_RELOAD.md)) | `hot reload` | `true` |
-
-With `modder mode = false` (the default) neither works, whatever these settings say: no extra keys, no windows,
-DLLs load the normal way.
-
-## What it does not change
-
-Everything mods use works the same in both modes, so a mod you test in modder mode behaves the same for players:
-the F10 spawner, code mods, mod settings, maps, and the Luau tables a mod's scripts use (`loader`, `world`,
-`terrain`, `store`, including `loader.show`, `loader.marker` and `loader.gauge`). Those draw only what a mod asks
-for. The offline tools in `tools\` (`dt_check.py` and the others) run outside the game and need no setting.
-
-Tell your players to leave modder mode off.
+The F10 menu and extended Luau have independent settings. Turn modder mode off before verifying a player release.

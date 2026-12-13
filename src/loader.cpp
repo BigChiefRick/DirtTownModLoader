@@ -8,17 +8,7 @@
 //
 // and it loads every mod's own code: <game>/mods/<mod name>/*.dll           e.g. mods/trainer/dt_trainer.dll
 //
-// How: every data file the game reads goes through one function (dirttown.exe 0.1.0: +0x12d0480),
-// bool ReadFile(const std::string& path, Out* out). For a path under the data folder it reads the pack;
-// for any other path it reads the disk. The hook swaps in the override's absolute path when a mod has
-// one, so the game's own reader loads it and nothing about the game's memory layout is assumed beyond
-// the libstdc++ string the path arrives in. The function is found by its bytes, not a fixed address.
-//
-// It also loads mods made for the Dirt Town Spawn Menu kit (mods/<mod>/mod.toml with the game files
-// next to it): their files, site edits and catalog entries, and the kit's engine changes in memory (kit.cpp).
-//
-// mods/modloader.log lists the mods found, every override served and (once each) every data file
-// the game asked for.
+// The file reader is only needed when discovery produces actual overrides.
 #include <windows.h>
 #include <algorithm>
 #include <cstdarg>
@@ -43,6 +33,7 @@ namespace fs = std::filesystem;
 // Every export of the system version.dll is forwarded: other modules in the process (Steam's client
 // among them) import it by name and get this one.
 static HMODULE g_real;
+static std::once_flag g_forward;
 #define VFN(name) static FARPROC p_##name;
 #define VERSION_FUNCS(X) X(GetFileVersionInfoA) X(GetFileVersionInfoByHandle) X(GetFileVersionInfoExA)     X(GetFileVersionInfoExW) X(GetFileVersionInfoSizeA) X(GetFileVersionInfoSizeExA) X(GetFileVersionInfoSizeExW)     X(GetFileVersionInfoSizeW) X(GetFileVersionInfoW) X(VerFindFileA) X(VerFindFileW) X(VerInstallFileA)     X(VerInstallFileW) X(VerLanguageNameA) X(VerLanguageNameW) X(VerQueryValueA) X(VerQueryValueW)
 VERSION_FUNCS(VFN)
@@ -57,7 +48,7 @@ static void LoadReal() {
     VERSION_FUNCS(VGET)
 }
 
-#define FWD(ret, name, params, args) extern "C" ret WINAPI proxy_##name params {     return p_##name ? ((ret(WINAPI*)params)p_##name) args : (ret)0; }
+#define FWD(ret, name, params, args) extern "C" ret WINAPI proxy_##name params { std::call_once(g_forward, LoadReal); return p_##name ? ((ret(WINAPI*)params)p_##name) args : (ret)0; }
 typedef const char* CSTR; typedef const wchar_t* CWSTR;
 FWD(BOOL, GetFileVersionInfoA, (CSTR a, DWORD b, DWORD c, LPVOID d), (a, b, c, d))
 FWD(BOOL, GetFileVersionInfoW, (CWSTR a, DWORD b, DWORD c, LPVOID d), (a, b, c, d))
@@ -95,94 +86,12 @@ static std::set<std::string> g_seen;
 static std::string U8(const fs::path& p) { auto u = p.generic_u8string(); return std::string(u.begin(), u.end()); }
 static std::string Lower(std::string s) { for (auto& c : s) { c = (char)tolower((unsigned char)c); if (c == '\\') c = '/'; } return s; }
 
-// ------------------------------------------------------------------ one loader for every mod
-// A mod may carry a copy of the loader as mods\<mod>\loader\version.dll (zipped mods too).
-// At start the loader looks at every mods\*\loader\version.dll; when one is newer than itself it puts that one
-// in its place (it renames itself to version.dll.old, which the next start deletes). The newest loader always
-// wins, whatever order the mods were installed in, and it reads every mod the older ones did.
-#define LOADER_VERSION "3.0.0"
-static const char kVersionMark[] = "DT-MOD-LOADER-VERSION=" LOADER_VERSION ";";   // found in the file by the next loaders
-static HMODULE g_self;
-static const char* MyVersion() { return kVersionMark + sizeof "DT-MOD-LOADER-VERSION=" - 1; }   // "1.6.0;"
-
-static int VersionKey(const char* v) {                    // "1.6.0" -> 10600 (major, minor, patch to 99)
-    int a = 0, b = 0, c = 0; sscanf(v, "%d.%d.%d", &a, &b, &c);
-    return a * 10000 + b * 100 + c;
-}
-static int FileVersion(const fs::path& p, std::string& text) {   // 0 for a loader older than 1.6 (no mark)
-    FILE* f = _wfopen(p.c_str(), L"rb");
-    if (!f) return 0;
-    std::string d; char buf[65536]; size_t n;
-    while ((n = fread(buf, 1, sizeof buf, f)) > 0) d.append(buf, n);
-    fclose(f);
-    const char tag[] = "DT-MOD-LOADER-VERSION=";
-    for (size_t at = d.find(tag); at != std::string::npos; at = d.find(tag, at + 1)) {
-        size_t v = at + sizeof tag - 1, end = d.find(';', v);
-        if (v >= d.size() || !isdigit((unsigned char)d[v]) || end == std::string::npos || end - v > 16) continue;   // this search's own text
-        text = d.substr(v, end - v);
-        return VersionKey(text.c_str());
-    }
-    return 0;
-}
-static int UpdateSelf() {                                  // the VersionKey it updated to, 0 = none
-    volatile const char* keep = kVersionMark; (void)keep;
-    wchar_t me[MAX_PATH]; GetModuleFileNameW(g_self, me, MAX_PATH);
-    fs::path self(me), old = self; old += L".old";
-    std::error_code ec;
-    fs::remove(old, ec);                                  // the one an update replaced last start
-    char mineText[16]; snprintf(mineText, sizeof mineText, "%.*s", (int)strcspn(MyVersion(), ";"), MyVersion());
-    int mine = VersionKey(mineText), best = mine;
-    fs::path from; std::string bestText;
-    for (auto& d : mods::Dirs()) {
-        fs::path c = d / "loader" / "version.dll";
-        if (!fs::exists(c, ec)) continue;
-        std::string t;
-        int v = FileVersion(c, t);
-        if (v > best) { best = v; from = c; bestText = t; }
-    }
-    if (from.empty()) return 0;
-    if (!MoveFileExW(self.c_str(), old.c_str(), MOVEFILE_REPLACE_EXISTING)) {
-        Log("loader: %s carries loader %s (this is %s) but version.dll could not be moved aside (error %lu)",
-            U8(from).c_str(), bestText.c_str(), mineText, GetLastError());
-        return 0;
-    }
-    if (!CopyFileW(from.c_str(), self.c_str(), FALSE)) {
-        DWORD err = GetLastError();
-        MoveFileExW(old.c_str(), self.c_str(), MOVEFILE_REPLACE_EXISTING);
-        Log("loader: could not copy loader %s from %s (error %lu); this one stays", bestText.c_str(), U8(from).c_str(), err);
-        return 0;
-    }
-    Log("loader: updated version.dll from %s to %s (from %s); it is in from the next start of the game",
-        mineText, bestText.c_str(), U8(from).c_str());
-    return best;
-}
-
-
-static void ScanMods() {
-    std::error_code ec;
-    std::map<std::string, std::string> from;              // file -> the mod that gave it
-    for (auto& d : mods::Dirs()) {                         // by name: a later name wins a tie
-        fs::path ov = d / "override";
-        if (!fs::is_directory(ov, ec)) continue;
-        int n = 0;
-        for (auto& f : fs::recursive_directory_iterator(ov, ec)) {
-            if (!f.is_regular_file()) continue;
-            std::string rel = Lower(U8(fs::relative(f.path(), ov))), mod = U8(d.filename());
-            if (auto o = from.find(rel); o != from.end())
-                Log("mod %s: CONFLICT, %s also comes from %s (%s wins)", mod.c_str(), rel.c_str(), o->second.c_str(), mod.c_str());
-            from[rel] = mod;
-            g_over[rel] = U8(f.path());
-            n++;
-        }
-        Log("mod %s: %d override file(s)", U8(d.filename()).c_str(), n);
-    }
-    for (auto& [k, v] : g_over) Log("  %s <- %s", k.c_str(), v.c_str());
-}
+#define LOADER_VERSION "4.0.0"
+static const char kVersionMark[] = "DT-MOD-LOADER-VERSION=" LOADER_VERSION ";";
 
 // Sites a mod ships (mods/<mod>/sites/<site>/<site>.toml) are copied into every player profile's sites
-// folder (%APPDATA%/Dirt Town/<steam id>/sites/<site>/) when missing there or older than the mod's copy,
-// so a site from Nexus shows in the game's site list with no manual copying. A copy the player saved from
-// the editor since is newer, so it is kept; a replaced file of the player's own is kept as <file>.bak.
+// folder. Only refresh files recorded as unchanged loader copies. A player's
+// own work takes priority even when a newer release has a later timestamp.
 //
 // Each site folder the loader fills gets a note, modloader-installed.txt: the mod folder it came from, then
 // one line per file copied (name, size, time). When that mod folder is gone (the player deleted it to
@@ -225,6 +134,7 @@ static bool ReadNote(const fs::path& dir, fs::path& from, std::map<std::wstring,
         size_t a = s.find('\t'), b = a == std::string::npos ? a : s.find('\t', a + 1);
         if (b == std::string::npos) continue;
         std::string nm = s.substr(0, a);
+        if (nm.empty() || nm.find_first_of("/\\:") != std::string::npos || nm == "." || nm == "..") continue;
         files[fs::path(std::u8string(nm.begin(), nm.end())).wstring()] =
             { strtoull(s.c_str() + a + 1, nullptr, 10), strtoll(s.c_str() + b + 1, nullptr, 10) };
     }
@@ -250,7 +160,7 @@ static void RemoveOrphanSites(const std::vector<fs::path>& profiles) {
             fs::path from; std::map<std::wstring, Copied> files;
             if (!ReadNote(site.path(), from, files)) continue;
             std::error_code e;
-            if (fs::is_directory(from, e)) continue;                  // the mod is still installed
+            if (fs::is_directory(from, e) || (e && e != std::errc::no_such_file_or_directory)) continue;                  // the mod is still installed
             int gone = 0, kept = 0;
             for (auto& [nm, c] : files) {
                 fs::path p = site.path() / nm;
@@ -266,7 +176,7 @@ static void RemoveOrphanSites(const std::vector<fs::path>& profiles) {
 
 static void InstallSitesInto(const std::vector<fs::path>& profiles) {
     std::error_code ec;
-    RemoveOrphanSites(profiles);
+    if (mods::ScanComplete()) RemoveOrphanSites(profiles);
     for (auto& d : mods::Dirs()) {
         fs::path src = d / "sites";
         if (!fs::is_directory(src, ec)) continue;
@@ -275,24 +185,29 @@ static void InstallSitesInto(const std::vector<fs::path>& profiles) {
             for (auto& prof : profiles) {
                 fs::path dir = prof / site.path().filename();
                 fs::path oldFrom; std::map<std::wstring, Copied> old, now;
-                ReadNote(dir, oldFrom, old);
+                if (ReadNote(dir, oldFrom, old) && oldFrom != site.path()) {
+                    Log("sites: %s belongs to a different package, skipped", U8(dir).c_str());
+                    continue;
+                }
                 for (auto& f : fs::directory_iterator(site.path(), ec)) {
-                    if (!f.is_regular_file()) continue;
+                    if (!f.is_regular_file() || !_wcsicmp(f.path().filename().c_str(), kSiteNote)) continue;
                     fs::path dst = dir / f.path().filename();
                     std::wstring nm = f.path().filename().wstring();
                     std::error_code e2;
                     bool have = fs::exists(dst, e2);
                     auto o = old.find(nm);
                     bool ours = have && o != old.end() && Same(dst, o->second);   // still the copy we made
-                    if (have && FileTicks(dst) >= FileTicks(f.path())) {
-                        if (ours || (fs::file_size(dst, e2) == fs::file_size(f.path(), e2) && FileTicks(dst) == FileTicks(f.path())))
-                            now[nm] = { fs::file_size(dst, e2), FileTicks(dst) };  // up to date and ours
-                        continue;                                                  // or the player's newer edit
+                    if (have && !ours) {
+                        Log("sites: kept local file %s", U8(dst).c_str());
+                        continue;
+                    }
+                    if (ours && FileTicks(dst) >= FileTicks(f.path())) {
+                        now[nm] = o->second;
+                        continue;
                     }
                     fs::create_directories(dir, e2);
-                    if (have && !ours) fs::copy_file(dst, fs::path(dst) += ".bak", fs::copy_options::overwrite_existing, e2);
                     e2.clear();
-                    fs::copy_file(f.path(), dst, fs::copy_options::overwrite_existing, e2);
+                    fs::copy_file(f.path(), dst, ours ? fs::copy_options::overwrite_existing : fs::copy_options::none, e2);
                     Log("sites: %s %s -> %s%s", have ? "updated" : "installed", U8(f.path().filename()).c_str(),
                         U8(dst).c_str(), e2 ? " (FAILED)" : "");
                     if (!e2) now[nm] = { fs::file_size(dst, e2), FileTicks(dst) };
@@ -412,18 +327,25 @@ static DWORD WINAPI WatchPlugins(LPVOID) {
     }
 }
 
+static std::vector<fs::path> g_dlls;
+static void CollectPlugins() {
+    std::error_code ec;
+    for (auto& dir : mods::Dirs()) {
+        auto start = g_dlls.size();
+        for (auto& f : fs::directory_iterator(dir, ec))
+            if (f.is_regular_file(ec) && Lower(U8(f.path().extension())) == ".dll" &&
+                Lower(U8(f.path().filename())) != "version.dll") g_dlls.push_back(f.path());
+        std::sort(g_dlls.begin() + start, g_dlls.end());
+    }
+}
 static DWORD WINAPI LoadPlugins(LPVOID) {
     std::error_code ec;
-    std::vector<fs::path> dlls;
-    for (auto& d : mods::Dirs()) {
-        for (auto& f : fs::directory_iterator(d, ec))
-            if (f.is_regular_file() && Lower(U8(f.path().extension())) == ".dll") dlls.push_back(f.path());
-    }
-    std::sort(dlls.begin(), dlls.end());
+    mods::Report();
+    auto& dlls = g_dlls;
     std::string hv = Lower(cfg::Get("mod_loader", "hot reload"));
     bool hot = cfg::ModderMode() && (hv == "true" || hv == "1" || hv == "yes" || hv == "on");
-    Log("modder mode %s", cfg::ModderMode() ? "on: the inspector and hot reload work (mod_loader.ini)" : "off");
-    if (hot) {
+    Log("modder mode %s", cfg::ModderMode() ? "on: inspector enabled" : "off");
+    if (hot && !dlls.empty()) {
         fs::path dir = g_game / "mods" / ".cache" / "hot";
         fs::remove_all(dir, ec);                          // last session's copies
         Log("hot reload is on: code mods load from copies in %s and reload when their DLL changes", U8(dir).c_str());
@@ -462,17 +384,19 @@ static uintptr_t __fastcall HkRead(const GStr* path, void* out) {
     if (path && path->p && path->n < 4096) p.assign(path->p, path->n);
     std::string rel;
     if (!p.empty() && RelData(p, rel)) {
-        std::lock_guard<std::mutex> lk(g_mx);
-        if (g_seen.insert(rel).second) Log("read %s", rel.c_str());
+        if (cfg::ModderMode()) {
+            std::lock_guard<std::mutex> lk(g_mx);
+            if (g_seen.insert(rel).second) Log("read %s", rel.c_str());
+        }
+        // The resolved table is immutable by the time the game reads assets.
         auto it = g_over.find(rel);
         if (it != g_over.end()) {
-            static thread_local std::string alt;
-            alt = it->second;
+            std::string alt = it->second;
             GStr s{};
-            s.p = alt.c_str(); s.n = alt.size(); s.cap = alt.size();
+            s.p = alt.data(); s.n = alt.size(); s.cap = alt.capacity();
             uintptr_t r = g_orig(&s, out);
-            Log("override %s -> %s (%s)", rel.c_str(), alt.c_str(), (r & 0xff) ? "ok" : "FAILED, the game's copy is used");
             if (r & 0xff) return r;
+            Log("override %s failed, falling back to stock", rel.c_str());
         }
     }
     return g_orig(path, out);
@@ -550,30 +474,49 @@ static LONG WINAPI CrashNote(EXCEPTION_POINTERS* ep) {
     return g_prevFilter ? g_prevFilter(ep) : EXCEPTION_CONTINUE_SEARCH;
 }
 
-BOOL WINAPI DllMain(HINSTANCE h, DWORD why, LPVOID) {
-    if (why == DLL_PROCESS_DETACH) { mods::TrialPassed(); return TRUE; }   // a clean exit: mods on trial passed
-    if (why != DLL_PROCESS_ATTACH) return TRUE;
-    DisableThreadLibraryCalls(h);
-    g_self = h;
-    LoadReal();
+// The first game reads can precede any background worker. Keep the synchronous
+// discovery barrier and move notifications and native loads out of that path.
+static void PrepareGame() {
     wchar_t exe[MAX_PATH];
     GetModuleFileNameW(nullptr, exe, MAX_PATH);
     g_game = fs::path(exe).parent_path();
     std::error_code ec;
     fs::create_directories(g_game / "mods", ec);
     g_log = _wfopen((g_game / "mods" / "modloader.log").c_str(), L"w");
-    Log("Dirt Town Mod Loader %.*s, game folder %s", (int)strcspn(MyVersion(), ";"), MyVersion(), U8(g_game).c_str());
-    g_prevFilter = SetUnhandledExceptionFilter(CrashNote);
-    mods::Prepare(g_game, LOADER_VERSION, Log);          // mod folders and zips (unpacked once), turned-off ones out
-    mods::Report(UpdateSelf());
-    ml::Init((uint8_t*)GetModuleHandleW(nullptr), Log);   // what code mods get (sdk/modloader.h)
-    ScanMods();
-    kit::LoadMods(g_game, g_over, Log);                   // also each mod.toml's events and [[setting]] list
-    cfg::Init(g_game.c_str(), Log);                       // <game>\mod_configs\*.ini: the loader's and each mod's settings
+    Log("Dirt Town Mod Loader %s | %s", LOADER_VERSION, kVersionMark);
+    cfg::ReadOptions(g_game);
+    mods::Prepare(g_game, LOADER_VERSION, Log);
+    kit::LoadMods(g_game, g_over, Log);
+    cfg::Init(g_game.c_str(), Log);
+    CollectPlugins();
     InstallSites();
     if (!g_over.empty()) Install();
-    else Log("no overrides found, nothing hooked");
-    kit::PatchGame(Log);
-    if (HANDLE t = CreateThread(nullptr, 0, LoadPlugins, nullptr, 0, nullptr)) CloseHandle(t);
+    const auto& opt = cfg::Features();
+    const bool runtime = !g_dlls.empty() || opt.spawner || opt.luau || opt.developer;
+    Log("Plan: %zu override paths, %zu native plugins, spawner %s, extended Luau %s, developer tools %s",
+        g_over.size(), g_dlls.size(), opt.spawner ? "on" : "off", opt.luau ? "on" : "off", opt.developer ? "on" : "off");
+    ml::Init((uint8_t*)GetModuleHandleW(nullptr), Log);
+    ml::SetSite(false, 0, 0, 0, 0);
+    if (runtime) {
+        g_prevFilter = SetUnhandledExceptionFilter(CrashNote);
+        std::vector<std::string> plugins;
+        for (auto& p : g_dlls) plugins.push_back(kit::ModName(p.parent_path()));
+        if (!kit::PatchGame(Log, plugins) && !g_dlls.empty()) {
+            Log("Native plugins skipped on this unsupported game build.");
+            g_dlls.clear();
+        }
+    } else Log("Files and official machines only. Gameplay integration inactive.");
+    if (!g_dlls.empty() || mods::NeedsReport()) {
+        if (HANDLE t = CreateThread(nullptr, 0, LoadPlugins, nullptr, 0, nullptr)) CloseHandle(t);
+        else Log("Could not start plugin worker");
+    }
+}
+
+BOOL WINAPI DllMain(HINSTANCE h, DWORD why, LPVOID) {
+    if (why != DLL_PROCESS_ATTACH) return TRUE;
+    DisableThreadLibraryCalls(h);
+    try { PrepareGame(); }
+    catch (const std::exception& e) { Log("Loader startup stopped: %s", e.what()); }
+    catch (...) { Log("Loader startup stopped unexpectedly"); }
     return TRUE;
 }

@@ -1,7 +1,7 @@
 // <game>\mod_configs\*.ini: settings players change in Notepad (see mod_config.h).
 //
 // The loader's own file is in g_files below; every other file is declared at start by the mod it is for (the
-// [[setting]] list of its mod.toml, kit.cpp) or by a part of the loader that is in use (the water tanks), each entry
+// [[setting]] list of its mod.toml, manifest.cpp), each entry
 // with its default and a line of plain English. So nobody gets settings for mods they do not have. The game reads
 // the files live: Key() looks at the file's time at most once a second.
 #include <windows.h>
@@ -44,11 +44,13 @@ const char* const kKeyHelp =
 
 std::vector<FileDef> g_files = {
     { "mod_loader", "Mod loader settings", {
-        { "spawner menu", "F10", "Opens and closes the spawner: every machine, attachment and trailer, the mods' ones first." },
-        { "modder mode", "false", "false: the loader only loads and runs mods, nothing else on screen. true: turns on the tools for mod makers below (the inspector and hot reload). Players leave this false. See docs/MODDER_MODE.md. Restart the game after changing it." },
-        { "inspector key", "Ctrl+F6", "Only with modder mode = true: opens and closes the inspector, the site's machines and their memory, live. See docs/INSPECTOR.md." },
-        { "strict game versions", "false", "false: mods made for another version of Dirt Town load anyway, on trial; one that stops the game is turned off by itself the next start. true: they are not loaded at all." },
-        { "hot reload", "true", "Only with modder mode = true: code mods (mods\\<mod>\\*.dll) are loaded from a copy, so you can rebuild a DLL while the game runs; the loader loads the new build within a second. See docs/HOT_RELOAD.md." },
+        { "spawner", "false", "Enable the optional machine menu. Restart after changing this." },
+        { "spawner menu", "F10", "Key for the spawner when enabled." },
+        { "extended luau", "false", "Allow extra world and terrain APIs for trusted scripts. Ordinary machines do not need this. Restart required." },
+        { "modder mode", "false", "Enable the inspector and developer tools. Restart required." },
+        { "inspector key", "Ctrl+F6", "Inspector shortcut in modder mode." },
+        { "hot reload", "false", "Reload compatible plugin DLLs in modder mode. Restart required." },
+        { "test mod", "", "Developer only. One folder ID allowed to ignore a game version mismatch. Blank disables testing." },
     } },
 };
 
@@ -214,6 +216,8 @@ bool AnyKey(const FileDef& d) {
 }
 }  // namespace
 
+static Options options;
+
 void Init(const wchar_t* gameDir, LogFn log) {
     if (log) Log = log;
     fs::path game(gameDir);
@@ -226,17 +230,10 @@ void Init(const wchar_t* gameDir, LogFn log) {
         if (!fs::exists(p, ec)) {
             FILE* f = _wfopen(p.c_str(), L"wb");
             if (!f) { Log("mod_configs: cannot write %s.ini", d.file.c_str()); continue; }
-            fprintf(f, "# %s\n%s", d.title.c_str(), AnyKey(d) ? kKeyHelp : "#\n# Change a value after the = sign and save the file.\n"
-                    "# Delete this file to get every default back: it is written again the next time the game starts.\n");
+            if (d.file == "mod_loader") fprintf(f, "# Dirt Town Mod Loader 4\n# Optional tools. Leave these off for ordinary mods.\n");
+            else fprintf(f, "# %s\n%s", d.title.c_str(), AnyKey(d) ? kKeyHelp : "# Change a value and save.\n");
             for (auto& e : d.entries) {
                 std::string v = e.def;
-                if (d.file == "mod_loader" && e.name == "spawner menu") {   // the old mods\modloader.ini
-                    wchar_t old[32] = L"";
-                    GetPrivateProfileStringW(L"spawner", L"key", L"", old, 32, (game / "mods" / "modloader.ini").c_str());
-                    char o[64]; snprintf(o, sizeof o, "%ls", old);
-                    Hotkey h;
-                    if (*o && Parse(o, h)) v = o;
-                }
                 WriteEntry(f, e, v.c_str());
             }
             fclose(f);
@@ -250,7 +247,12 @@ void Init(const wchar_t* gameDir, LogFn log) {
         if (missing.empty()) continue;
         FILE* f = _wfopen(p.c_str(), L"ab");
         if (!f) continue;
-        for (auto* e : missing) WriteEntry(f, *e, e->def.c_str());
+        if (d.file == "mod_loader" && !have.count("spawner"))
+            fprintf(f, "\n# Dirt Town Mod Loader 4 - restart after changing features.\n"
+                       "# Ignore older notes on version trials, machine limits and tailgate controls.\n"
+                       "# Pinned mods wait for a compatible build. Hot reload requires modder mode.\n");
+        for (auto* e : missing)                           // the spawner as ReadOptions decided it (a 3.x file keeps F10)
+            WriteEntry(f, *e, d.file == "mod_loader" && e->name == "spawner" && options.spawner ? "true" : e->def.c_str());
         fclose(f);
         Log("mod_configs: added %zu new setting(s) to %s.ini", missing.size(), d.file.c_str());
     }
@@ -379,10 +381,20 @@ std::string Get(const char* file, const char* name) {
 }  // namespace cfg
 
 namespace cfg {
-// mod_loader.ini "modder mode": the tools for mod makers (inspector, hot reload) only work while it is true
-bool ModderMode() {
-    std::string v = Get("mod_loader", "modder mode");
-    for (auto& c : v) c = (char)tolower((unsigned char)c);
-    return v == "true" || v == "1" || v == "yes" || v == "on";
+void ReadOptions(const fs::path& game) {
+    std::map<std::string,std::string> values;
+    ReadInto(game / "mod_configs" / "mod_loader.ini", values);
+    auto on = [&](const char* key) {
+        auto v = Low(values[key]);
+        return v == "true" || v == "yes" || v == "on" || v == "1";
+    };
+    options = {};
+    // 3.x always had F10 and no "spawner" line: an upgrade keeps it. Only a clean install starts with it off.
+    options.spawner = values.count("spawner") ? on("spawner") : values.count("spawner menu") != 0;
+    options.luau = on("extended luau");
+    options.developer = on("modder mode");
+    if (options.developer) options.testMod = Low(values["test mod"]);
 }
+const Options& Features() { return options; }
+bool ModderMode() { return options.developer; }
 }  // namespace cfg

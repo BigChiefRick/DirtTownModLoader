@@ -203,7 +203,7 @@ std::uintptr_t WalkerImpl(std::uintptr_t s) { return MachineAt(s, (std::int64_t)
 std::uintptr_t ApiWalker(std::uintptr_t s) {
     __try { return WalkerImpl(s); } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
 }
-bool MachPos(std::uintptr_t m, double c3[3]) {             // any machine's position (vtable slot PosSlot(): 22, 23 on 5c25, 24 on 4b79)
+bool MachPos(std::uintptr_t m, double c3[3]) {             // any machine's position (vtable slot PosSlot(): 22, 23 on 5c25, 24 on 4b79, 28 on 3c34)
     alignas(32) double c[4] = {};
     __try { (*(void* (***)(double*, std::uintptr_t))m)[g_posSlot](c, m); } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
     if (!std::isfinite(c[0]) || !std::isfinite(c[1]) || !std::isfinite(c[2])) return false;
@@ -412,8 +412,14 @@ void Init(std::uint8_t* game, LogFn log) {
     g_api.luau = nullptr; g_api.LuauFunction = &luau::LuauFunction;
     g_api.Session = &luau::Session;
     g_api.Simulator = &net::SimulatorOfMachine;
-    if (luau::Init(game, Log, &g_api)) g_api.luau = luau::Api();
-    inspector::Init(game, Log);
+}
+
+void StartServices() {
+    // Session metadata is shared by the native API and vehicle delivery. Ordinary
+    // native plugins do not need to register any libraries with the script VM.
+    luau::InitSession(g_game, Log, &g_api);
+    if (cfg::Features().luau && luau::Init(g_game, Log, &g_api)) g_api.luau = luau::Api();
+    if (cfg::ModderMode()) inspector::Init(g_game, Log);
 }
 void EngineOn() { g_api.engine = 1; }
 void SetPosSlot(int slot) { g_posSlot = slot; }
@@ -443,10 +449,9 @@ bool Wants(int ev) { return ev > 0 && ev < ML_EVENT_COUNT && g_wanted[ev]; }
 void SetAvailable(int ev, bool on) { if (ev > 0 && ev < ML_EVENT_COUNT) g_avail[ev] = on; }
 
 void Tick(std::uintptr_t site) {
-    static ULONGLONG since = 0;
-    if (site && !since) since = GetTickCount64();
-    if (site && GetTickCount64() - since > 600000) mods::TrialPassed();
-    luau::SetSite(site); Each(ML_TICK, [&](Sub& s) { C1(s, ML_TICK, site); }); }
+    luau::SetSite(site);
+    Each(ML_TICK, [&](Sub& s) { C1(s, ML_TICK, site); });
+}
 void Frame(std::uintptr_t site) { Each(ML_FRAME, [&](Sub& s) { C1(s, ML_FRAME, site); }); }
 void DrawItem(std::uintptr_t obj, std::uint8_t* item) { Each(ML_DRAW_ITEM, [&](Sub& s) { C2(s, ML_DRAW_ITEM, obj, item); }); }
 void TrailerItem(std::uintptr_t t, std::uint8_t* item) { Each(ML_TRAILER_ITEM, [&](Sub& s) { C2(s, ML_TRAILER_ITEM, t, item); }); }

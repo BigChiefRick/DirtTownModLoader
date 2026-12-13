@@ -1,5 +1,22 @@
 # Changelog
 
+## 4.0.0
+
+- Added staging2 `3c3449b46d64` (Steam 27345207). The five previous builds and SDK v5 are kept.
+- Separate player and author downloads. The game handles machines. File and site packages can run without gameplay integration.
+- F10, extended Luau, developer mode and hot reload default to off on a clean install. F10 stays on when you upgrade from 3.x, and existing settings remain.
+- Removed self-updates and automatic version trials. Pinned builds, required files and folder dependencies are checked before loader mods are registered.
+- Official copies are verified before they are swapped. Manual installs and locally edited site files are preserved.
+- Native plugins are skipped on unknown builds, and the message names every code mod that is off.
+- A subfolder inside a mod's `official` folder is skipped with a log line. It no longer stops the whole mod from installing.
+- Machine mods put in `mods/` beside the game get a message that says which folder they go in.
+- The F10 catalog refreshes after a native reload or host change, including same-size replacements. Native plugins can query on-foot positions with F10 off.
+- Local Workshop metadata is preserved.
+- The offline checker covers staging2 and checks native `[[requires]]`, `[bracket]`, `[hooks]`, `[bucket]` and `[[ram_voice]]`.
+- Docs: which updates need a restart and which can use the game's Reload button, and Windows error `0xc0e90002` in troubleshooting.
+
+Read [the upgrade guide](docs/COMPATIBILITY.md) before switching from 3.x.
+
 ## 3.0.0
 
 The game's own mods now do machines (engine, tracks or wheels, a steered road drive on two or more axles, rams, beds,

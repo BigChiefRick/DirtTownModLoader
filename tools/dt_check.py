@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """dt_check.py - check a mod in the game's own format (format 2) before you start the game.
 
-The game reads its mods only when it starts, and refuses a mod for one wrong key. This tool finds most of those
+The game can refuse a mod for one wrong key. This tool finds common
 refusals in a second, without the game: the files and their sizes, ids and names, the tables an item may have and how
 many, which body hangs from which joint, the state slots, signals that name no unit, the rows that need each other
-(the 2026-12-10 staging rules: wheels, axles, bogies, articulations, steers, roll springs, wheel drive, container,
+(including road drive, passenger seats, winches, decks and the staging rules: wheels, axles, bogies, articulations, steers, roll springs, wheel drive, container,
 tailgate) and the WAV files (mono 16-bit PCM).
 
     python dt_check.py <mod folder> [<mod folder> ...]
@@ -36,14 +36,17 @@ ITEM_TABLES = {
     "engine": (True, 1), "control": (True, 33), "filter": (True, None), "pump": (True, 1), "ram": (True, None),
     "steer": (True, None), "roll_spring": (True, None), "track_pair": (True, 1), "wheels": (False, 1),
     "axle": (True, 16), "bogie": (True, 8), "hydrostatic_drive": (True, 1), "wheel_drive": (True, 1),
+    "passenger_seat": (True, 32), "winch": (False, 1), "deck": (False, 1), "rings": (False, 1),
+    "road_drive": (True, 1), "bracket": (False, 1), "hooks": (False, 1), "bucket": (False, 1),
+    "ram_voice": (True, 1),
     "grade_hold": (True, 1), "hitch": (True, 1), "container": (True, 1), "tailgate": (True, 1),
     "recovery": (True, 16), "model": (False, 1), "lamp": (True, 64), "wipers": (False, 1), "exhaust": (False, 1),
-    "warning_light": (False, 1), "tell_tale": (True, 64), "key_fob": (True, 1), "driver": (True, 1),
+    "warning_light": (False, 1), "tell_tale": (True, 64), "key_fob": (True, 8), "driver": (True, 1),
     "screen": (True, 1), "light_bar": (True, 16), "engine_voice": (True, 1), "pump_voice": (True, 1),
     "track_voice": (True, 1), "klonk": (True, 1), "horn": (True, 1), "bed_voice": (True, 1),
     "jolt_voice": (True, 1), "drive_voice": (True, 1),
 }
-UNIT_ROWS = ["ram", "track_pair", "seat", "control", "filter", "engine", "pump", "hydrostatic_drive", "wheel_drive",
+UNIT_ROWS = ["ram", "track_pair", "seat", "control", "filter", "engine", "pump", "hydrostatic_drive", "wheel_drive", "road_drive",
              "grade_hold", "hitch", "container", "tailgate", "steer", "roll_spring"]
 # inputs that take a signal "<unit>.<output>" (or a number)
 SIGNAL_KEYS = {"ask", "demand", "left", "right", "throttle", "steer", "range", "input", "lever", "brake", "pedal",
@@ -67,7 +70,7 @@ def load_toml(path, rep):
             return tomllib.load(f)
     except FileNotFoundError:
         rep.err(f"{os.path.basename(path)}: missing")
-    except tomllib.TOMLDecodeError as e:
+    except (OSError, UnicodeError, tomllib.TOMLDecodeError) as e:
         rep.err(f"{os.path.basename(path)}: not valid TOML: {e}")
     return None
 
@@ -175,7 +178,7 @@ def check_item(folder, file, rep):
             slots += 1
         elif kind == "gimbal":
             if not 1 <= len(axes) <= 4: rep.err(f"{tag}: gimbal '{jn}' has {len(axes)} axes (1 to 4)")
-            slots += sum(1 for a in axes if isinstance(a, dict) and not a.get("set") and not a.get("reads")) or len(axes)
+            slots += sum(1 for a in axes if isinstance(a, dict) and not a.get("set") and not a.get("reads"))
         elif kind == "articulation":
             if len(axes) != 2: rep.err(f"{tag}: articulation '{jn}' needs exactly 2 axes")
             slots += 2
@@ -186,11 +189,11 @@ def check_item(folder, file, rep):
                 axis_names[f"{jn}.{a['name']}"] = (kind, "hz" in a)
                 if "hz" in a and "damping" not in a:
                     rep.err(f"{tag}: '{jn}.{a['name']}' has hz and no damping")
-    slots += 2 * len(rows["bogie"])
+    slots += 2 * len(rows["bogie"]) + len(rows["road_drive"])
     for b in bodies[1:]:
         if b not in children: rep.err(f"{tag}: [[body]] '{b}' is no [[joint]]'s child")
     if slots > 32:
-        rep.err(f"{tag}: {slots} state slots (joint axes, 2 an articulation, 2 a bogie): at most 32")
+        rep.err(f"{tag}: {slots} state slots (joint axes, 2 an articulation, 2 a bogie, 1 a road drive): at most 32")
 
     # signals
     def signal(row_kind, rn, key, v):
@@ -209,16 +212,50 @@ def check_item(folder, file, rep):
     # what the rows need of each other
     has = lambda k: bool(rows.get(k)) or (k in doc and not ITEM_TABLES[k][0])
     scripts = doc.get("scripts") if isinstance(doc.get("scripts"), dict) else {}
+    if has("bracket") and not has("seat"):
+        rep.err(f"{tag}: [bracket] needs a [[seat]]")
+    if has("hooks"):
+        if len(bodies) != 1:
+            rep.err(f"{tag}: a [hooks] attachment needs exactly one [[body]]")
+        for key in sorted(set(doc) - {"name", "hooks", "body", "model", "bucket", "recovery"}):
+            rep.err(f"{tag}: [hooks] cannot be combined with {key}")
+    if has("bucket"):
+        if not has("hooks"):
+            rep.err(f"{tag}: [bucket] needs [hooks]")
+        interior = {"load_half_width", "floor_y", "back_z", "lip_z", "guard_back", "guard_front", "strike_lip"}
+        bucket = doc["bucket"]
+        if isinstance(bucket, dict) and interior.intersection(bucket) and not interior.issubset(bucket):
+            rep.err(f"{tag}: incomplete [bucket] interior, missing {', '.join(sorted(interior - bucket.keys()))}")
+    if has("ram_voice"):
+        if has("bed_voice"):
+            rep.err(f"{tag}: choose either [[ram_voice]] or [[bed_voice]]")
+        if not has("seat") or not has("ram"):
+            rep.err(f"{tag}: [[ram_voice]] needs a driver seat and a ram")
     if has("seat"):
         if not has("engine"): rep.err(f"{tag}: a [[seat]] needs an [[engine]]")
-        if not (has("track_pair") or has("wheel_drive")): rep.err(f"{tag}: a [[seat]] needs the tracks or a [[wheel_drive]]")
+        if not (has("track_pair") or has("wheel_drive") or has("road_drive")): rep.err(f"{tag}: a [[seat]] needs tracks, [[wheel_drive]] or [[road_drive]]")
     else:
-        rep.warn(f"{tag}: no [[seat]]: the machine is not offered at the station")
+        if not has("hooks"):
+            rep.warn(f"{tag}: no [[seat]], check station availability in the game")
         for k in ("engine", "hitch", "control"):
             if has(k): rep.err(f"{tag}: [[{k}]] needs the seat")
     if has("track_pair") and has("axle"): rep.err(f"{tag}: tracks and axles: a machine rolls on one or the other")
     if has("track_pair") and not has("hydrostatic_drive"): rep.err(f"{tag}: [[track_pair]] with no [[hydrostatic_drive]]")
-    if has("hydrostatic_drive") and has("wheel_drive"): rep.err(f"{tag}: a hydrostatic drive and a wheel drive: one drive a machine")
+    if sum(has(k) for k in ("road_drive","hydrostatic_drive","wheel_drive")) > 1:
+        rep.err(f"{tag}: choose only one drive type")
+    if has("passenger_seat") and not has("seat"):
+        rep.err(f"{tag}: passenger seats need a driver seat")
+    if has("road_drive"):
+        for engine in rows["engine"]:
+            if isinstance(engine, dict) and ("power" in engine or "governor" in engine):
+                rep.err(f"{tag}: road drive engines omit power and governor")
+        ordered = [a.get("name") for b in bodies for a in rows["axle"]
+                   if isinstance(a, dict) and a.get("body") == b]
+        for drive in rows["road_drive"]:
+            if not isinstance(drive, dict): continue
+            ax = drive.get("axles")
+            if not isinstance(ax, list) or len(ax) < 2 or ax != ordered[:len(ax)]:
+                rep.err(f"{tag}: road drive needs two or more axles in body and wheel order")
     if has("axle") and "wheels" not in doc: rep.err(f"{tag}: [[axle]] rows need the [wheels] table")
     if has("wheel_drive"):
         for e in rows["engine"]:
@@ -305,11 +342,11 @@ def check_item(folder, file, rep):
         if isinstance(v, str) and v.lower().endswith(".wav"): wavs.add(v)
         elif isinstance(v, dict): [walk(x) for x in v.values()]
         elif isinstance(v, list): [walk(x) for x in v]
-    for k in ("engine_voice", "pump_voice", "track_voice", "klonk", "horn", "bed_voice", "jolt_voice", "drive_voice"):
+    for k in ("engine_voice", "pump_voice", "track_voice", "klonk", "horn", "bed_voice", "jolt_voice", "drive_voice", "ram_voice"):
         walk(doc.get(k))
     if len(wavs) > 64: rep.err(f"{tag}: the voice rows name {len(wavs)} WAV files: at most 64")
     for f in named + sorted(wavs):
-        if os.path.basename(f) != f: rep.err(f"{tag}: '{f}': plain file names only, no folders"); continue
+        if not isinstance(f, str) or os.path.basename(f) != f: rep.err(f"{tag}: '{f}': plain file names only, no folders"); continue
         p = os.path.join(folder, f)
         if not os.path.isfile(p): rep.err(f"{tag}: names '{f}', which is not in the folder"); continue
         ext = os.path.splitext(f)[1].lower()
@@ -328,23 +365,53 @@ def check_mod(folder):
     doc = load_toml(man, rep)
     if doc is None: return rep
     for k in doc:
-        if k not in ("format", "id", "name", "author", "version", "item"):
+        if k not in ("format", "id", "name", "author", "version", "item", "requires"):
             rep.err(f"mod.toml: unknown key '{k}'")
     fmt = doc.get("format")
     if fmt != 2: rep.err(f"mod.toml: format = {fmt}: this game reads 2" if fmt is not None else "mod.toml: format is missing")
     check_id(rep, "mod.toml: id", doc.get("id"))
     if not isinstance(doc.get("name"), str) or not 1 <= len(doc["name"].encode()) <= 64:
         rep.err("mod.toml: name: text of 1 to 64 bytes")
+    # Game-native [[requires]] rows are separate from loader folder dependencies.
+    dependencies = doc.get("requires", [])
+    if not isinstance(dependencies, list):
+        rep.err("mod.toml: write dependencies as [[requires]]")
+        dependencies = []
+    required = set()
+    for row in dependencies:
+        if not isinstance(row, dict):
+            rep.err("mod.toml: expected a [[requires]] row with an id")
+            continue
+        rid = row.get("id")
+        check_id(rep, "mod.toml: [[requires]] id", rid)
+        if not isinstance(rid, str):
+            continue
+        if rid == doc.get("id"):
+            rep.err(f"mod.toml: cannot require itself ({rid})")
+        if rid in required:
+            rep.err(f"mod.toml: duplicate requirement '{rid}'")
+        required.add(rid)
+        if "min_version" in row and (type(row["min_version"]) is not int or row["min_version"] < 0):
+            rep.err(f"mod.toml: [[requires]] '{rid}' min_version must be a non-negative integer")
+        for key in sorted(set(row) - {"id", "min_version"}):
+            rep.err(f"mod.toml: unknown [[requires]] key '{key}'")
     items = doc.get("item") or []
+    if not isinstance(items, list):
+        rep.err("mod.toml: expected [[item]] rows")
+        items = []
     if not 1 <= len(items) <= 32: rep.err(f"mod.toml: {len(items)} [[item]] rows, 1 to 32")
     seen = set()
     for it in items:
+        if not isinstance(it, dict):
+            rep.err("mod.toml: expected a table for each [[item]]")
+            continue
         iid, f = it.get("id"), it.get("file")
         check_id(rep, "mod.toml: item id", iid)
+        if not isinstance(iid, str): continue
         if iid in GAME_ITEMS: rep.err(f"mod.toml: item id '{iid}' is the game's own")
         if iid in seen: rep.err(f"mod.toml: item id '{iid}' twice")
         seen.add(iid)
-        if not isinstance(f, str) or not f.endswith(".toml") or os.path.basename(f) != f:
+        if not isinstance(f, str) or not f.endswith(".toml") or os.path.basename(f) != f or f.lower() in ("mod.toml", "workshop.toml", ".workshop.toml"):
             rep.err(f"mod.toml: item '{iid}' file = {f!r}: a plain name ending in .toml"); continue
         check_item(folder, f, rep)
         if not os.path.isfile(os.path.join(folder, f"{iid}.jpg")):

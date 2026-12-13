@@ -5,10 +5,11 @@ need to restart the game or reload the site.
 
 ## Turning it on
 
-In `mod_configs\mod_loader.ini` turn on [modder mode](MODDER_MODE.md); hot reload is on with it (set `hot reload = false` to keep it off):
+Enable both options in `mod_configs\mod_loader.ini`. See [developer options](MODDER_MODE.md).
 
 ```
 modder mode = true
+hot reload = true
 ```
 
 Then restart the game once. It's off by default because players don't need it.
@@ -48,5 +49,4 @@ __declspec(dllexport) void MLUnload(void) {
 - **Luau functions in scripts already running.** A machine's scripts keep the functions they got when they started.
   If your old build added any, it stays loaded so those calls stay valid. Scripts started after the reload (a new
   machine, a site load) get the new build's functions.
-- **The game's own mods (`official\` folders, format 2).** The game reads them only at start. Check them before
-  you start the game with `tools\dt_check.py` (see [the tools](../tools/README.md#dt_checkpy)).
+- **Loader ZIPs and machine wrappers.** Restart for the loader to process changed packages. For machines installed directly into the game's MODS folder, staging2 `3c3449b46d64` has a separate Reload button there. See [native mods](OFFICIAL_MODS.md).

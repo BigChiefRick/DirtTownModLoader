@@ -6,6 +6,7 @@ struct MLApi;
 struct MLLuau;
 namespace luau {
 // find the game's Luau and hook its script sandbox; api is the loader's own MLApi table (HookCall, Toast...)
+void InitSession(std::uint8_t* game, void (*log)(const char*, ...), const MLApi* api);
 bool Init(std::uint8_t* game, void (*log)(const char*, ...), const MLApi* api);
 const MLLuau* Api();                                     // null when the game's Luau was not found
 int LuauFunction(const char* mod, const char* lib, const char* name, int (*fn)(void*));
