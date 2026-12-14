@@ -1,13 +1,18 @@
 """Optional Windows smoke check against the local game. --version never opens a site."""
-import os, shutil, subprocess, tempfile
+import argparse, os, shutil, subprocess, tempfile
 from pathlib import Path
 build = Path(__file__).resolve().parents[1]/'build/v4'
 game = build.parents[3]
-assert (game/'dirttown.exe').is_file(), game
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument('--exe', type=Path, default=game/'dirttown.exe',
+                    help='Game executable to test with the local Steam library and data.pack')
+parser.add_argument('--expect', help='Require a specific game build ID in the startup log')
+args = parser.parse_args()
+assert args.exe.is_file(), args.exe
 with tempfile.TemporaryDirectory(dir=build,prefix='version-') as tmp:
     root = Path(tmp)
-    for name in ['steam_api64.dll','dirttown.exe']:
-        shutil.copyfile(game/name,root/name)
+    shutil.copyfile(game/'steam_api64.dll',root/'steam_api64.dll')
+    shutil.copyfile(args.exe,root/'dirttown.exe')
     shutil.copyfile(build/'version.dll',root/'version.dll')
     (root/'profile/Dirt Town/123/mods').mkdir(parents=True)
     (root/'profile/Dirt Town/123/sites').mkdir()
@@ -30,6 +35,9 @@ with tempfile.TemporaryDirectory(dir=build,prefix='version-') as tmp:
         log=(root/'mods/modloader.log').read_text(encoding="utf-8",errors="replace")
         print(name, result.returncode, [s for s in log.splitlines() if s.startswith(('Plan:','kit: game ','spawner: on','Files and official','luau: math.abs','Unsupported build'))])
         assert result.returncode==0 and 'startup stopped' not in log and 'CRASH:' not in log, log[-1200:]
+        if args.expect:
+            assert any(line.startswith('game: Dirt Town ') and args.expect in line.split(',')[0].split()
+                       for line in log.splitlines()), log[:400]
         if name in ('core','data'):
             assert 'Gameplay integration inactive' in log and 'kit: game ' not in log
             if name == 'data':
@@ -39,5 +47,11 @@ with tempfile.TemporaryDirectory(dir=build,prefix='version-') as tmp:
             assert ('spawner: on' in log)==(name in ('spawner','all'))
             assert ('API found and checked' in log)==(name in ('script','all'))
 
+            if name in ('spawner','all'):
+                assert 'catalog yes with' in log and 'send back yes, owned list yes' in log, log
+            if name in ('script','all'):
+                assert 'luau: world.info: 10 of 10' in log, log
+            if name in ('dev','all'):
+                assert 'Developer footer unavailable' not in log, log
             if name == 'all':
                 assert 'tick draw_item frame spawner cab_screen camera' in log, log

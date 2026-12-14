@@ -40,7 +40,7 @@ Do not name a variable `loader` yourself: it would hide the table in that part o
 
 | Name | Where | What |
 | --- | --- | --- |
-| `loader.version` | anywhere | The loader's version, `"4.0.0"`. |
+| `loader.version` | anywhere | The loader's version, `"4.0.1"`. |
 | `loader.game_id` | anywhere | The game build's id, the 12 hex digits on the main menu (`"6567e33bb70c"`). |
 | `loader.game_version` | anywhere | The game's version, `"0.2.0"`. |
 | `loader.log(...)` | anywhere | Writes its arguments, as `tostring` shows them, to `mods\modloader.log` as `luau: ...`. |

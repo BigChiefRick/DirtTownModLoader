@@ -1,5 +1,11 @@
 # Changelog
 
+## 4.0.1
+
+- Added public build `25c710534b58` (Steam 27366926), including F10, extended Luau, developer tools and plugin events.
+- Retained staging2 `3c3449b46d64` (Steam 27345207), all five earlier builds and SDK API v5. Existing settings and individual mod build requirements still apply.
+- Added executable selection to the startup tests so a maintainer can check multiple versions without changing the installed game.
+
 ## 4.0.0
 
 - Added staging2 `3c3449b46d64` (Steam 27345207). The five previous builds and SDK v5 are kept.

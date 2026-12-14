@@ -87,7 +87,7 @@ typedef struct MLImGui {
 
 typedef struct MLApi {
     int version;                                          // ML_API_VERSION of this table
-    const char* loader_version;                           // "4.0.0"
+    const char* loader_version;                           // "4.0.1"
     uint8_t* game;                                        // dirttown.exe in memory (its base)
 
     // write a line to mods\modloader.log: "<mod>: <text>"

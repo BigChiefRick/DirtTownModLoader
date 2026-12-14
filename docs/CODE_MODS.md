@@ -101,7 +101,7 @@ The names in quotes are what `events = [...]` uses. Signatures are exactly as in
 | `"cab_screen"` | `ML_CAB_SCREEN` | `void (uint8_t* screen, void* a, void* b, int after)` | around the game's draw of the in-cab screen: `after` = 0 before it, 1 after it | all |
 | `"camera"` | `ML_CAMERA` | `void (uintptr_t camera)` | before the game's camera update | all |
 
-"All" is every build loader 4.0 recognizes: d688fe6ae923, 6567e33bb70c, 48a77946f76f, 5c25db8fe242, 4b79ec0bbdee and 3c3449b46d64. On a build where an event is not there,
+"All" means every [recognized game build](GAME_VERSIONS.md). On a build where an event is not there,
 `Subscribe` returns 0: check it and leave that feature off.
 
 Details from the header:
@@ -130,7 +130,7 @@ text (like `snprintf`) and always end `out` with a 0.
 | member | what it does |
 |---|---|
 | `int version` | `ML_API_VERSION` of this table (5 in this SDK) |
-| `const char* loader_version` | this loader's version, `"4.0.0"` |
+| `const char* loader_version` | this loader's version, `"4.0.1"` |
 | `uint8_t* game` | `dirttown.exe`'s base address in memory |
 | `void Log(const char* mod, const char* fmt, ...)` | a line in `mods\modloader.log`: `<mod>: <text>` (printf format, up to 1023 characters) |
 | `int Subscribe(const char* mod, int event, void* fn)` | be called at an event; 1 = done, 0 = not available (see above). Up to 16 subscribers per event |

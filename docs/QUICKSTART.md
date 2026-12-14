@@ -1,12 +1,12 @@
 # Your first file edit
 
-On build `3c3449b46d64`, try changing the stock dirt bike's mass in a private test site. Install the loader and create `mods/lighter_bike/mod.toml` next to the game executable.
+On builds `25c710534b58` and `3c3449b46d64`, try changing the stock dirt bike's mass in a private test site. Install the loader and create `mods/lighter_bike/mod.toml` next to the game executable.
 
 ```toml
 name = "Lighter bike"
 version = "1.0"
 loader = "4.0"
-game = ["3c3449b46d64"]
+game = ["25c710534b58", "3c3449b46d64"]
 
 [[site_edit]]
 file = "machines/dirtbike.toml"

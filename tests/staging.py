@@ -1,4 +1,5 @@
 """Optional staging2 test for the local release ZIPs. Uses a private temporary profile."""
+import argparse
 import os
 from pathlib import Path
 import shutil
@@ -41,9 +42,14 @@ def check(root, mode, extended):
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--exe", type=Path, default=game/"dirttown.exe",
+                        help="Path to the staging2 3c3449b46d64 executable")
+    args = parser.parse_args()
     with tempfile.TemporaryDirectory(dir=loader/"build/v4", prefix="staging-") as tmp:
         root = Path(tmp)
-        for file in ["steam_api64.dll", "dirttown.exe", "data.pack"]:
+        shutil.copyfile(args.exe, root/"dirttown.exe")
+        for file in ["steam_api64.dll", "data.pack"]:
             shutil.copyfile(game/file, root/file)
         shutil.copyfile(loader/"build/v4/version.dll", root/"version.dll")
         for name in ("mods", "mod_configs", "profile/Dirt Town/123/sites", "profile/Dirt Town/123/mods"):

@@ -4,10 +4,12 @@ Use the build ID visible in the menu or the first lines of `mods/modloader.log`.
 
 | Recognized build IDs | Machine format |
 | --- | --- |
-| `3c3449b46d64`, `4b79ec0bbdee`, `5c25db8fe242`, `48a77946f76f` | 2 |
+| `25c710534b58`, `3c3449b46d64`, `4b79ec0bbdee`, `5c25db8fe242`, `48a77946f76f` | 2 |
 | `6567e33bb70c`, `d688fe6ae923` | 1 |
 
-4.0.0 was made for and run on Dirt Town 0.2.0 staging2 `3c3449b46d64` (Steam 27345207). The other builds only got a start-up check. Recognition alone does not guarantee every event or feature is available. Machine fields can differ even within a format. Check against the game's guide for the target build.
+4.0.1 adds Dirt Town 0.2.0 public `25c710534b58` (Steam 27366926). It retains `3c3449b46d64` (Steam 27345207), which shipped on staging2 and then public. All seven Windows executables passed isolated startup checks. These checks do not exercise gameplay or multiplayer. Machine fields can differ even within a format.
+
+Each plugin must support the running executable. Cab Screen 2.4, Diesel Smoke 2.1.5 and Dirt Town Trainer 1.5.6 turn themselves off on `25c710534b58`. Mods pinned to `3c3449b46d64` are skipped on the newer build.
 
 A loader mod may pin one build with `game = "3c3449b46d64"` or list several with `game = ["4b79ec0bbdee", "5c25db8fe242"]`. Matching accepts prefixes of at least seven digits. Use full IDs for clarity. Leave the key out for a portable package.
 

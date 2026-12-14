@@ -1,5 +1,11 @@
 # Upgrading to 4.0
 
+## From 4.0.0 to 4.0.1
+
+Close Dirt Town, back up the existing DLL and replace `version.dll`. Leave your settings in place. Public `25c710534b58` requires a compatible version of each build-specific plugin. Check [game builds](GAME_VERSIONS.md) before using an older plugin.
+
+## On staging2
+
 Use Cab Screen 2.4 and Diesel Smoke 2.1.5 or later. Older versions turn themselves off on a game build they do not know, including staging2 `3c3449b46d64`. Remove or disable earlier copies of a plugin before putting a new ZIP in `mods/`. Loader 4 retains the SDK v5 interface. Plugins that use game-specific data still need their own build support.
 
 The game handles Reload, Workshop, host-provided machines and [native dependencies](OFFICIAL_MODS.md#native-dependencies). Keep each machine in one place to avoid duplicate IDs.
