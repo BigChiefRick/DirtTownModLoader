@@ -1,5 +1,21 @@
 # Changelog
 
+## 4.0.4
+
+- Added staging3 `a6b08be93651` (Steam 27427751), the December 15 staging3 update. The earlier staging3 `2d4db417ddf2`, public `25c710534b58`, staging2 `3c3449b46d64` and the older builds stay supported, with SDK v5.
+- Updated the station, HUD, camera, terrain, session and spawn bindings for the new build. Station board ownership works the same as on `2d4db417ddf2`.
+- Native plugins need their own update for `a6b08be93651`: Cab Screen 2.4.3, Diesel Smoke 2.1.7 and Dirt Town Trainer 1.5.9.
+
+## 4.0.3
+
+- Reconcile installed mod vehicles and trailers on the staging3 single-player station board after the game confirms site ownership. Preserve existing owners.
+
+## 4.0.2
+
+- Added staging3 `2d4db417ddf2` (Steam 27397682), keeping SDK v5 and the prior seven builds.
+- Updated the station, HUD, camera, terrain and session bindings. Added regression checks for terrain edits and simulator discovery.
+- The offline checker flags explicit origins on root bodies. Rebuild native plugins that depend on the site or machine layout.
+
 ## 4.0.1
 
 - Added public build `25c710534b58` (Steam 27366926), including F10, extended Luau, developer tools and plugin events.

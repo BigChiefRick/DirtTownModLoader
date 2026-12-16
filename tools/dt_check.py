@@ -159,6 +159,8 @@ def check_item(folder, file, rep):
     # bodies and joints: order, children, slots
     if not bodies:
         rep.err(f"{tag}: no [[body]]")
+    if rows["body"] and isinstance(rows["body"][0],dict) and "origin" in rows["body"][0]:
+        rep.err(f"{tag}: omit origin on the root [[body]] for staging3. Express root geometry in item coordinates.")
     hung = {bodies[0]} if bodies else set()
     children = {}
     slots = 0

@@ -4,10 +4,12 @@ Use the build ID visible in the menu or the first lines of `mods/modloader.log`.
 
 | Recognized build IDs | Machine format |
 | --- | --- |
-| `25c710534b58`, `3c3449b46d64`, `4b79ec0bbdee`, `5c25db8fe242`, `48a77946f76f` | 2 |
+| `a6b08be93651`, `2d4db417ddf2`, `25c710534b58`, `3c3449b46d64`, `4b79ec0bbdee`, `5c25db8fe242`, `48a77946f76f` | 2 |
 | `6567e33bb70c`, `d688fe6ae923` | 1 |
 
 4.0.1 adds Dirt Town 0.2.0 public `25c710534b58` (Steam 27366926). It retains `3c3449b46d64` (Steam 27345207), which shipped on staging2 and then public. All seven Windows executables passed isolated startup checks. These checks do not exercise gameplay or multiplayer. Machine fields can differ even within a format.
+
+4.0.4 adds staging3 `a6b08be93651` (Steam 27427751, December 15). On it use Cab Screen 2.4.3, Diesel Smoke 2.1.7, Dirt Town Trainer 1.5.9 and Trailer Exchange 1.1.2. On the earlier staging3 `2d4db417ddf2` Cab Screen 2.4.2 and Trainer 1.5.8 or later work. Omit `origin` on the root body, even when all three coordinates are zero. Child bodies can still have a local origin.
 
 Each plugin must support the running executable. On `25c710534b58` use Cab Screen 2.4.1, Diesel Smoke 2.1.6 and Dirt Town Trainer 1.5.7 or later. Older ones turn themselves off there. Mods pinned to `3c3449b46d64` are skipped on the newer build.
 

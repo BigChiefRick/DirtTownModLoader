@@ -51,6 +51,12 @@ with tempfile.TemporaryDirectory(dir=build,prefix='version-') as tmp:
                 assert 'catalog yes with' in log and 'send back yes, owned list yes' in log, log
             if name in ('script','all'):
                 assert 'luau: world.info: 10 of 10' in log, log
+                if 'Dirt Town 0.2.0 2d4db417ddf2' in log:
+                    assert 'simulators site+0x156F8, spawn beside game+0xD558A0' in log, log
+                    assert 'get cell +0x8ECBF0, set cell +0x906630, grid fields +0x0' in log, log
+                if 'Dirt Town 0.2.0 a6b08be93651' in log:
+                    assert 'simulators site+0x158B8, spawn beside game+0xD65120' in log, log
+                    assert 'get cell +0x8FA430, set cell +0x913E70, grid fields +0x0' in log, log
             if name in ('dev','all'):
                 assert 'Developer footer unavailable' not in log, log
             if name == 'all':

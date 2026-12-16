@@ -169,6 +169,24 @@ void WordWrap(const char* t, float width) {
 // ---- the sheet
 const char* const kTabs[] = { "Machines", "Attachments", "Trailers" };
 const uint64_t kTabType[] = { 0x100, 0x101, 0x102 };
+// The station classifies a trailer with its own control seat as a vehicle.
+// Only group it on the F10 sheet. Ordering still uses the original Row::type.
+bool OnSpawnerTab(const Row& row, int tab, const std::vector<Row>& rows, bool returning=false) {
+    if (!row.mod.empty()) {
+        static constexpr struct { const char* trailer; const char* combination; } pairs[] = {
+            { "ln_lowboy", "k379_lowboy" }, { "ln_flatbed", "k379_flatbed" },
+            { "ln_tanker", "k379_tanker" }, { "ln_enddump", "k379_enddump" }
+        };
+        for (const auto& pair : pairs) {
+            if (!strcmp(row.name, pair.trailer)) return tab == 2;
+            if (!returning && !strcmp(row.name, pair.combination) &&
+                std::any_of(rows.begin(), rows.end(), [&](const Row& other) {
+                    return !other.mod.empty() && !strcmp(other.name, pair.trailer);
+                })) return false;
+        }
+    }
+    return row.type == kTabType[tab] || (tab == 1 && row.type == 0x1);
+}
 int g_tab = 0, g_deliver = 0;                          // 0 bring to me, 1 at the station, 2 send back, 3 remove
 bool g_stockOpen[3] = { false, false, false };         // the game's own rows unfolded, per tab
 
@@ -552,7 +570,7 @@ void Sheet(std::uintptr_t site) {
     ImGui::BeginChild("##rows", ImVec2(0, -footer), ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground);
     {
         ImDrawList* cl = ImGui::GetWindowDrawList();
-        auto inTab = [](const Row& r) { return r.type == kTabType[g_tab] || (g_tab == 1 && r.type == 0x1); };
+        auto inTab = [](const Row& r) { return OnSpawnerTab(r, g_tab, g_catalog.items, g_deliver>=2); };
         int mods = 0, stock = 0;
         for (const Row& r : g_catalog.items) if (inTab(r)) (r.mod.empty() ? stock : mods)++;
         // the mods' rows first, then the game's own folded away under a bar (open it to see them)
@@ -774,8 +792,20 @@ void FrameImpl(std::uintptr_t site) {
     if (g_lightSheet) {
         auto key = cfg::Key("mod_loader", "spawner menu");
         snprintf(g_keyName, sizeof g_keyName, "%s", cfg::Name(key).c_str());
-        bool down = fg && cfg::Held(key);
-        if (down && !last) g_spawnerOpen ^= 1;
+        bool tapped = false;
+        bool down = fg && cfg::Held(key, false, &tapped);
+        // A short key tap can begin and end between two renders.
+        auto ctx = *(ImGuiContext**)(g_ib + kGImGui);
+        if (fg && ctx && ctx->WithinFrameScope && !strcmp(g_keyName,"F10")){
+            ImGui::SetCurrentContext(ctx);
+            auto& io=ImGui::GetIO();
+            if(!io.WantTextInput && !io.KeyMods) tapped |= ImGui::IsKeyPressed(ImGuiKey_F10,false);
+        }
+        static ULONGLONG lastToggle=0;
+        if ((down || tapped) && !last && GetTickCount64()-lastToggle>=150){
+            g_spawnerOpen ^= 1;
+            lastToggle=GetTickCount64();
+        }
         last = down;
     }
     const bool scripts = luau::Api() != nullptr;

@@ -250,6 +250,22 @@ void FindSession() {
         static const std::uint8_t kPro[] = { 0x53, 0x48, 0x83, 0xEC, 0x40, 0x49, 0x89, 0xCA, 0x49, 0x89, 0xD3, 0x4C, 0x89, 0xC3 };
         if (FuncOf(l, &b, &e) && !memcmp(g_ib + b, kPro, sizeof kPro)) g_ss.spawnBeside = b;   // (site, row, why, flag)
     }
+    // Staging3 now uses rdx for the simulator list and inlines the spawn flag.
+    if (g_api && g_api->game_id && !strcmp(g_api->game_id, "2d4db417ddf2") &&
+        g_ss.online==0x15E98 && g_ss.player==0x156F4 && g_textHi>0xD558C0) {
+        if (!memcmp(g_ib+0xD4B0AD,"\x48\x8B\x96\xF8\x56\x01\x00",7))
+            g_ss.owners=0x156F8;
+        if (!memcmp(g_ib+0xD558A0,"\x48\x83\xEC\x68\x49\x89\xCA\x49\x89\xD3\x4D\x89\xC1\x80\xB9\x98\x5E\x01\x00",19))
+            g_ss.spawnBeside=0xD558A0;
+    }
+    // Staging3 27427751: the same simulator list in rdx; spawn beside is back to the older prologue.
+    if (g_api && g_api->game_id && !strcmp(g_api->game_id, "a6b08be93651") &&
+        g_ss.online==0x16058 && g_ss.player==0x158B4 && g_textHi>0xD65140) {
+        if (!memcmp(g_ib+0xD5AC6D,"\x48\x8B\x96\xB8\x58\x01\x00",7))
+            g_ss.owners=0x158B8;
+        if (!memcmp(g_ib+0xD65120,"\x53\x48\x83\xEC\x40\x49\x89\xCA\x49\x89\xD3\x4C\x89\xC3\x80\xB9\x58\x60\x01\x00",20))
+            g_ss.spawnBeside=0xD65120;
+    }
     auto sane = [](std::uint32_t d) { return d >= 0x1000 && d < 0x40000; };
     if (!sane(g_ss.online) || !sane(g_ss.player)) g_ss = {};
     Log("luau: sessions: in-session flag site+0x%X, this game's player site+0x%X, simulators site+0x%X, spawn beside "
@@ -911,6 +927,21 @@ void FindTerrainEdit() {
     }
     if (hits != 1) g_getCell = 0;
     g_setCell = FuncUsing("ground: edit budget exceeded, dropping edit", 0x80);
+    // Staging3 aggregates the budget warning outside the cell writer.
+    if (g_api && g_api->game_id && !strcmp(g_api->game_id,"2d4db417ddf2") &&
+        g_getCell==0x8ECBF0 && !g_gridShift && g_textHi>0x906C40 &&
+        !memcmp(g_ib+0x906630,"\x41\x57\x41\x56\x41\x55\x41\x54\x55\x57\x56\x53\x48\x83\xEC\x48",16) &&
+        !memcmp(g_ib+0x906C38,"\xE8\xF3\xF9\xFF\xFF",5)) {
+        g_setCell=0x906630;
+        g_gridOff=0x39D0;
+    }
+    if (g_api && g_api->game_id && !strcmp(g_api->game_id,"a6b08be93651") &&
+        g_getCell==0x8FA430 && !g_gridShift && g_textHi>0x914480 &&
+        !memcmp(g_ib+0x913E70,"\x41\x57\x41\x56\x41\x55\x41\x54\x55\x57\x56\x53\x48\x83\xEC\x48",16) &&
+        !memcmp(g_ib+0x914478,"\xE8\xF3\xF9\xFF\xFF",5)) {
+        g_setCell=0x913E70;
+        g_gridOff=0x39D0;
+    }
     Log("luau: terrain edits: get cell +0x%X, set cell +0x%X, grid fields +0x%X%s", g_getCell, g_setCell, g_gridShift,
         g_getCell && g_setCell ? "" : ": NOT found, terrain.dig/fill/flatten are off");
 }

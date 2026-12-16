@@ -24,6 +24,10 @@ class StagingFormat(unittest.TestCase):
         self.assertIn("exactly one", self.check(item='[[body]]\nname="second"\n[hooks]'))
         self.assertIn("cannot be combined", self.check(item="[hooks]\n[bracket]"))
 
+    def test_staging3_root(self):
+        self.assertIn("omit origin", self.check(item="origin=[0,0,0]"))
+        self.assertNotIn("omit origin", self.check(item='[[body]]\nname="bed"\norigin=[0,1,2]'))
+
     def test_dependencies(self):
         self.assertIn("cannot require itself", self.check('[[requires]]\nid="example"'))
         self.assertIn("duplicate requirement", self.check('[[requires]]\nid="truck"\n[[requires]]\nid="truck"'))

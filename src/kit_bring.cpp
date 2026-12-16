@@ -160,7 +160,45 @@ const Build k25c7 = { "25c710534b58",
     "4157415641554154555756534881ec48010000", "41554154555756534883ec28488b7110", "534c8b51104c8b49184989cb",
     "488b014883c1104839c8", nullptr, nullptr, nullptr,
     "555756534883ec684889cb4889d680b9700f0100", "4157415641554154555756534881ec58010000", "41b8" };
-const Build* const kLightBuilds[] = { &kD688, &k6567, &k48a7, &k5c25, &k4b79, &k3c34, &k25c7 };
+// Staging3 27397682. Send back via the row-name wrapper.
+const Build k2d4d = { "2d4db417ddf2",
+    0x15240, 0x1563C, 0x156F4, 0x15170, 0x16F84, 0x11038, 0x12120, 0x15640, 0x133D0, 0x11050, 0x15990, 0x159A8, 0x1130,
+    0xD57E20, 0xD59670, 0xD68F70, 0x10DBC60, 0x1B76D40, 0x1B76E60, 0x1CC2AA0, 0xD598E0, 0xD59E00, 0xD67265, 0xD6729A,
+    0xD23700, 0xFBF660, 0xD27050,
+    0xD626E0, 0x10C7B60, 0x10ED7E0, 0xD5E710, 0x13709A0, 0x1CB36F0, 0x1C7A830, 0, 0, 0,
+    0, 0xD60DE0, 0xD53C40, 0xD5BFF0,
+    0xD7D1E0, 0x543AB0, 0x543C2D,
+    "4157415641554154555756534881ec38", "4154555756534881ecb0000000c5f811", "555756534881ece8000000488d9c24cf",
+    "4157415641554154555756534881ec28", "56534883ec58c5f811742440488b0248", "4883ec78c5f811742450c5f8117c2460", "e9dbffffff9090909090909090909090", "4154555756534883ec10c5f811342448",
+    "5756534881ecb0000000c5f811b42480", "4883ec384989ca83b940560100027410", "4157415641554154555756534881ec68", "c5e057db448b81802c0000c5fa10a17c",
+    "4157415641554154555756534883ec68", "534883ec30488b814852010089d3488b", "534883ec304c89c34989d08b91f45601",
+    "4157415641554154555756534881ec48", "41554154555756534883ec28488b7110", "534c8b51104c8b49184989cb4989d04d",
+    "488b014883c1104839c8740c4889c1e9", nullptr, nullptr, nullptr,
+    "4157415641554154555756534881ecb8", "4157415641554154555756534881ec58", "41b8" };
+// Staging3 27427751. Mapped from 2d4db417ddf2: the site's fields moved +0x120..+0x1B0, same routines.
+const Build kA6b0 = { "a6b08be93651",
+    0x153F0, 0x157EC, 0x158B4, 0x15320, 0x17144, 0x11158, 0x12290, 0x157F0, 0x13580, 0x11170, 0x15B50, 0x15B68, 0x1130,
+    0xD676A0, 0xD68EF0, 0xD785F0, 0x10F0660, 0x1B99D80, 0x1B99EA0, 0x1CE59A0, 0xD69160, 0xD696A0, 0xD768F5, 0xD7692A,
+    0xD332C0, 0xFD33E0, 0xD36C10,
+    0xD71D60, 0x10DC580, 0x1102420, 0xD6DF90, 0x138A480, 0x1CD65B0, 0x1C9D6F0, 0, 0, 0,
+    0, 0xD70460, 0xD63980, 0xD6B870,
+    0xD8CA20, 0x5509F0, 0x550B72,
+    "4157415641554154555756534881ec38", "4154555756534881ecb0000000c5f811", "555756534881ece8000000488d9c24cf",
+    "4157415641554154555756534881ec28", "56534883ec58c5f811742440488b0248", "4883ec78c5f811742450c5f8117c2460", "e9dbffffff9090909090909090909090", "4154555756534883ec10c5f811342448",
+    "5756534881ecb0000000c5f811b42480", "4883ec384989ca83b9f0570100027410", "4157415641554154555756534881ec68", "c5e057db448b81802c0000c5fa10a17c",
+    "4157415641554154555756534883ec68", "534883ec30488b81f853010089d3488b", "534883ec304c89c34989d08b91b45801",
+    "4157415641554154555756534881ec48", "41554154555756534883ec28488b7110", "534c8b51104c8b49184989cb4989d04d",
+    "488b014883c1104839c8740c4889c1e9", nullptr, nullptr, nullptr,
+    "4157415641554154555756534881ecb8", "4157415641554154555756534881ec58", "41b8" };
+const Build* const kLightBuilds[] = { &kD688, &k6567, &k48a7, &k5c25, &k4b79, &k3c34, &k25c7, &k2d4d, &kA6b0 };
+// What only the staging3 builds have: the online flag, the game's string allocator, the stock unlock's insert of
+// an owned row (its call site and the routine).
+struct Staging3 { const Build* b; uint32_t online, alloc, ownSite; const char* hOwnSite; uint32_t insert; };
+const Staging3 kStaging3[] = {
+    { &k2d4d, 0x15E98, 0x1CC2B00, 0xD5E81A, "498d8d50100100e8eacbfbff", 0xD1B410 },
+    { &kA6b0, 0x16058, 0x1CE5A00, 0xD6E09A, "498d8d70110100e8aacefbff", 0xD2AF50 },
+};
+const Staging3* S3Of(const Build* b) { for (auto& s : kStaging3) if (s.b == b) return &s; return nullptr; }
 const Build* B = &kD688;
 uint8_t* g_ib = nullptr;
 bool Is(uint32_t rva, const char* hex) {                  // the bytes at rva are hex (no rva or no hex: false)
@@ -504,6 +542,11 @@ uint64_t FindOwned(uintptr_t s, const char* row) {
     for (uint64_t i = 0; i < c; i++) {
         uintptr_t m = Mach(s, i); if (!m) continue;
         std::string nm = Name(m);
+        if (S3Of(B)) {
+            auto ow=At<uint8_t*>(s+B->owner);
+            if (!ow || At<uint8_t*>(s+B->owner+8) <= ow+i ||
+                (ow[i] && ow[i]!=At<int>(s+B->player)+1)) continue;
+        }
         if (nm == d) return i;
         if (hit == UINT64_MAX && IsRow(nm, r)) hit = i;
     }
@@ -636,7 +679,7 @@ bool SendBackBody(uintptr_t s, const char* row, char* out, size_t n) {
 
 // ---- another one of a row, as many as you like ("Bring to me" again when yours is already beside you). The game keeps
 // one of each of yours, so the next is spawned the way the kit spawns its trailers: the row's class named <row>_<N> (the
-// first free N; the name fits the request's 15 letters), the mods' files picked by that name as for one loaded from a
+// first free N; use the request's supported name length), the mods' files picked by that name as for one loaded from a
 // save, then put down next to you (or beside your machine) and made yours. 1 spawned (made = its name), 0 not asked for
 // (none of yours out, or yours is not near you: bring that one first), -1 not spawned (out: why).
 constexpr double kNearYou = 30.0;
@@ -653,34 +696,56 @@ int AnotherBody(uintptr_t s, const char* row, const char* cls, char* made, size_
 }
 // a new one of the row spawned the way the kit spawns its trailers (the row's class, the mods' files picked by its
 // name as for one loaded from a save), put down next to you or beside your machine and made yours. Named the row itself
-// when rowName and that is free, else <row>_<N> (the first free N; the request takes 15 letters). 1 (made = its name),
+// when rowName and that is free, else <row>_<N> (the first free N; subject to the build's limit). 1 (made = its name),
 // -1 (out: why)
 int SpawnBeside(uintptr_t s, const char* row, const char* cls, const Ref& ref, bool rowName, char* made, size_t mn, char* out, size_t n, bool claim) {
     if (net::Online(s)) { *made = 0; return NativeBeside(s, row, out, n); }
     size_t clen = cls ? strlen(cls) : 0;
-    if (!clen || clen > 15) { snprintf(out, n, "yours is here already"); return -1; }
+    // The short storage in a game string is 15 bytes. Longer Workshop IDs
+    // need the game's allocator because the factory can move the string.
+    const size_t maxID = S3Of(B) && Is(S3Of(B)->alloc,"534883ec20b8010000004885c9480f45") &&
+                         Is(B->strdtor, B->hStrDtor) ? 63 : 15;
+    if (!clen || clen > maxID) { snprintf(out, n, "step out to order this machine"); return -1; }
     if (RoomSafe(s, cls)) { snprintf(out, n, "no room, the site has its 16 buckets and beds"); return -1; }
-    char name[16] = "";
-    if (rowName && strlen(row) <= 15 && ByName(s, row) == UINT64_MAX) snprintf(name, sizeof name, "%s", row);
+    char name[64] = "";
+    if (rowName && strlen(row) <= maxID && ByName(s, row) == UINT64_MAX) snprintf(name, sizeof name, "%s", row);
     for (int k = 2; k < 100 && !*name; k++) {
         char t[64];
         int len = snprintf(t, sizeof t, "%s_%d", row, k);
-        if (len < 0 || len > 15) break;
+        if (len < 0 || size_t(len) > maxID) break;
         if (ByName(s, t) == UINT64_MAX) memcpy(name, t, (size_t)len + 1);
     }
-    if (!*name) { snprintf(out, n, "no name left for another one (the game takes 15 letters)"); return -1; }
+    if (!*name) { snprintf(out, n, "no free name for another copy"); return -1; }
     const size_t len = strlen(name);
     float side = 6.0f;
     if (ref.seated) { Footprint v; if (GetFoot(s, ref.n, v)) side += v.Radius(); }
     float rx = std::cos(ref.yaw), rz = -std::sin(ref.yaw);
     alignas(16) uint8_t req[0x100] = {};
     alignas(16) uint8_t res[0x200] = {};
-    *(uint8_t**)(req + 0x08) = req + 0x18; *(uint64_t*)(req + 0x10) = clen; memcpy(req + 0x18, cls, clen + 1);
+    auto assign = [&](size_t off, const char* src, size_t count) {
+        uint8_t* str = req + off;
+        void* data = str + 16;
+        if (count > 15) {
+            using Alloc = void* (*)(size_t);
+            data = reinterpret_cast<Alloc>(g_ib + S3Of(B)->alloc)(count+1);
+            memcpy(str+16, &count, sizeof count);
+        }
+        memcpy(data, src, count+1);
+        memcpy(str, &data, sizeof data);
+        memcpy(str+8, &count, sizeof count);
+    };
+    assign(0x08, cls, clen);
+    assign(0x38, name, len);
     *(float*)(req + 0x28) = (float)ref.x + rx * side;
     *(float*)(req + 0x2C) = (float)ref.z + rz * side;
-    *(uint8_t**)(req + 0x38) = req + 0x48; *(uint64_t*)(req + 0x40) = len; memcpy(req + 0x48, name, len + 1);
     req[0x70] = 2;
     Spawn(res, s, req);                                  // the limit as mod_loader.ini has it
+    if (maxID > 15) {
+        using Destroy = void (*)(uintptr_t);
+        auto release = reinterpret_cast<Destroy>(g_ib+B->strdtor);
+        release(uintptr_t(req+0x38));
+        release(uintptr_t(req+0x08));
+    }
     uint64_t k = ByName(s, name);
     if (k == UINT64_MAX) { snprintf(out, n, "the game would not spawn it (the game's log says why)"); Log("kit: %s (a %s) not spawned: the game refused it", name, cls); return -1; }
     float ox = 0, oz = 0;
@@ -727,12 +792,60 @@ using UnlinkFn = uintptr_t (*)(uintptr_t node, uintptr_t header);
 using StrDtorFn = void (*)(uintptr_t str);
 OwnFn OwnGame = nullptr; SetFindFn SetFind = nullptr; UnlinkFn Unlink = nullptr; StrDtorFn StrDtor = nullptr;
 bool IsOwned(uintptr_t s, const char* row) { return SetFind(s + B->owned, row, strlen(row)) != s + B->owned + 8; }
+// Staging3 tracks workshop items on the site, but its stock unlock routine
+// skips them. Only add verified local player machines to this site's board.
+// Do not edit the global logbook or infer ownership from a name alone.
+const char* LocalModRow(uintptr_t s, const std::string& name) {
+    if (!S3Of(B) || net::Online(s) || At<uint8_t>(s + S3Of(B)->online) || name.empty()) return nullptr;
+    const uint8_t* rows = nullptr; uint32_t stock = 0;
+    const uint32_t count = kit::bring::Catalog(&rows, &stock);
+    if (!rows || !stock || count <= stock) return nullptr;
+    std::string item = name.compare(0, 10, "delivered_") == 0 ? name.substr(10) : name;
+    const char* candidate = nullptr;
+    for (uint32_t i = stock; i < count; ++i) {
+        const auto r = rows + 0x20 * i;
+        const auto kind = *(const uint16_t*)(r + 0x18);
+        if (kind != 0x100 && kind != 0x102) continue;
+        const char* id = *(const char* const*)r;
+        if (!id || !*id) continue;
+        if (item == id) return id;
+        if (IsRow(item, id)) candidate = id;
+    }
+    return candidate;
+}
+using InsertRow = void (*)(uintptr_t, const GStr*);
+InsertRow InsertLocal = nullptr;
+bool RegisterLocal(uintptr_t s, const char* row) {
+    if (!S3Of(B) || !SetFind || !FindMine || !row || net::Online(s)) return false;
+    if (IsOwned(s, row)) return true;
+    const int player = At<int>(s+B->player);
+    if (player != 0 || !InsertLocal) return false;
+    GStr g{row, strlen(row)};
+    const int i = FindMine(s, player, &g);
+    if (i < 0 || uint64_t(i) >= Count(s) || !Mach(s, i)) return false;
+    auto st = At<uint8_t*>(s+B->state), ow = At<uint8_t*>(s+B->owner);
+    if (!st || !ow || At<uint8_t*>(s+B->state+8)-st <= i || At<uint8_t*>(s+B->owner+8)-ow <= i ||
+        st[i]!=2 || ow[i]!=player+1) return false;
+    const char* found = LocalModRow(s, Name(Mach(s, i)));
+    if (!found || strcmp(found,row)) return false;
+    // Same string-copy insertion as OwnGame at D5E821, after its stock filter.
+    InsertLocal(s+B->owned, &g);
+    const bool ok = IsOwned(s,row);
+    Log("kit: local station registration %s, machine %d, owner %d: %s",row,i,player+1,ok?"verified":"failed");
+    return ok;
+}
 bool OwnBody(uintptr_t s, const char* row) {
     if (IsOwned(s, row)) return true;
     if (GuestSkips(s, "making a row yours")) return false;
     GStr g{ row, strlen(row) };
     OwnGame(s, &g, false, -1);
     bool ok = IsOwned(s, row);
+    if (!ok && LocalModRow(s,row)) {
+        // The on-foot station order can precede the spawn. Claim retries it.
+        if (RegisterLocal(s,row)) return true;
+        Log("kit: %s awaiting a confirmed local owner before station registration",row);
+        return false;
+    }
     Log(ok ? "kit: %s is yours now (the forward station's board lists it)" : "kit: %s could not be made yours (the game does not ship it)", row);
     return ok;
 }
@@ -760,6 +873,8 @@ bool Claim(uintptr_t s, uint64_t i) {
             Name(Mach(s, i)).c_str(), st ? (long long)(ste - st) : -1, ow ? (long long)(owe - ow) : -1, player);
         return false;
     }
+    if (!Mach(s,i) || (ow[i] && ow[i] != uint8_t(player+1))) return false;
+    if (S3Of(B) && st[i]!=2 && LocalModRow(s,Name(Mach(s,i)))) return false;
     if (st[i] != 2 || ow[i] != (uint8_t)(player + 1)) {
         Log("kit: %s made yours on the site (state %u -> 2, owner %u -> %d)", Name(Mach(s, i)).c_str(), st[i], ow[i], player + 1);
         st[i] = 2; ow[i] = (uint8_t)(player + 1);
@@ -768,10 +883,11 @@ bool Claim(uintptr_t s, uint64_t i) {
     // save keeps a machine with no owner only while it rides on one ("its player gone: set it down first")
     uintptr_t m = Mach(s, i);
     const std::string nm = Name(m);
+    if (const char* row = LocalModRow(s, nm)) RegisterLocal(s,row);
     for (uint64_t j = 0, c = Count(s); m && !nm.empty() && j < c; j++) {
         uintptr_t x = Mach(s, j);
         if (!x || j == i || j >= (uint64_t)(ste - st) || j >= (uint64_t)(owe - ow)) continue;
-        if (st[j] == 2 && ow[j] == (uint8_t)(player + 1)) continue;
+        if (ow[j] && (ow[j] != uint8_t(player+1) || st[j] == 2)) continue;
         const std::string o = Name(x);
         if (o.size() <= nm.size() + 1 || o.compare(0, nm.size(), nm) != 0 || o[nm.size()] != '_') continue;
         if (o[nm.size() + 1] >= '0' && o[nm.size() + 1] <= '9') continue;         // dozer_2: a machine of its own
@@ -987,6 +1103,11 @@ bool InitWith(uint8_t* ib, uint8_t* flag, kit::bring::LogFn log, const Build& b)
         Unlink = (UnlinkFn)(ib + b.unlink); StrDtor = (StrDtorFn)(ib + b.strdtor);
     } else
         Log("kit: the game's owned list is not what was expected: the spawner cannot make machines yours or remove them");
+    InsertLocal = nullptr;
+    if (const Staging3* s3 = S3Of(&b))
+        if (SetFind && FindMine && Is(s3->ownSite, s3->hOwnSite) &&
+            Is(s3->insert,"4157415641554154555756534883ec28488b7110"))
+            InsertLocal = reinterpret_cast<InsertRow>(ib+s3->insert);
     Room = Is(b.room, b.hRoom) ? (RoomFn)(ib + b.room) : nullptr;
     // the routines must be what this was written against
     bool ok = Is(b.foot, b.hFoot) && Is(b.ring, b.hRing) && Is(b.put, b.hPut) && Is(b.spawn, b.hSpawn) &&
@@ -1045,6 +1166,9 @@ bool kit::bring::Order(std::uintptr_t site, const char* row, std::uint32_t flags
         *(const char**)(req + 0x00) = row; *(std::uint64_t*)(req + 0x08) = strlen(row);
         *(std::uint8_t**)(req + 0x20) = req + 0x30;       // the empty second string
         *(std::uint32_t*)(req + 0x40) = flags;
+        // Staging3 can also request a specific existing machine. Zero means
+        // machine 0, while a catalog order leaves this selection unset.
+        if (kbr::S3Of(kbr::B)) *reinterpret_cast<int32_t*>(req + 0x48) = -1;
         kbr::GameOrder(site, req);
         return true;
     } __except (EXCEPTION_EXECUTE_HANDLER) { kbr::Log("kit: the order of %s failed", row); return false; }

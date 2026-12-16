@@ -172,6 +172,26 @@ static const LightBuild kLight[] = {
       0x12964F5, 0x129641D, 0x183F930,
       { 0x21B18E8, 0x1C35558, 0x1C35550, 0x21B1960, 0x17CAC10, 0x181CE4E },
       0x15110, 0x154EC, 0x155B4, 0x15040, 28 },
+    // Staging3 27397682. Main loop keeps the site in r15.
+    { "2d4db417ddf2", 34116608,
+      0xD45D30, { 0xFC8524, 0xFCAB49 },
+      0x3B8670,
+      0x97BD68, 0x942B60, 0x975B2B, 0xD51D40, "488b8c24d00000004c89fa", 0,
+      0x972500, "3a9c24f0020000", 7,
+      0x936B3A, 0x12BC9B0, 0x975497, 0x9425C0, 0x12BC80B, 0x12BC89D,
+      0x13226FF, 0x132262C, 0x18E0D70,
+      { 0x22776A8, 0x1CEA598, 0x1CEA590, 0x2277720, 0x186C050, 0x18BE28E },
+      0x15240, 0x1563C, 0x156F4, 0x15170, 30 },
+    // Staging3 27427751. Mapped from 2d4db417ddf2; the mouse flag sits 0x10 lower on the stack.
+    { "a6b08be93651", 34274304,
+      0xD558F0, { 0xFDC264, 0xFDE899 },
+      0x3C2130,
+      0x98A0DB, 0x950740, 0x983FAB, 0xD61900, "488b8c24d00000004c89fa", 0,
+      0x9808C0, "3a9c24e0020000", 7,
+      0x94437A, 0x12D7730, 0x983917, 0x9501A0, 0x12D758B, 0x12D761D,
+      0x133BFBF, 0x133BEEC, 0x1902670,
+      { 0x229E6E8, 0x1D0D658, 0x1D0D650, 0x229E760, 0x188D950, 0x18DFB8E },
+      0x153F0, 0x157EC, 0x158B4, 0x15320, 30 },
 };
 
 
@@ -228,7 +248,7 @@ static bool PatchLight(const LightBuild& L) {
         bool delivery = kit::bring::InitLight(g_ib, L.id, Log);
         kit::spawner::LightSheet(opt.spawner && delivery);
     }
-    if (imgui && Call5Is(L.hudSite, L.hudFn) && Call5Is(L.lateSite, L.lateFn) && BytesAre(L.lateSite - 6, L.lateBefore) &&
+    if (imgui && Call5Is(L.hudSite, L.hudFn) && Call5Is(L.lateSite, L.lateFn) && BytesAre(L.lateSite - uint32_t(strlen(L.lateBefore) / 2), L.lateBefore) &&
         BytesAre(L.mouseSite, L.mouseBytes)) {
         g_kitHudNext = (uint64_t)(g_ib + L.hudFn);
         absJmp(stubs + 0x40, L.siteReg == 2 ? (void*)&KitHudThunkR12 : L.siteReg == 1 ? (void*)&KitHudThunkRdi : (void*)&KitHudThunkR15);
