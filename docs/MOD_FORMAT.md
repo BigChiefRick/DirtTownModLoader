@@ -33,7 +33,7 @@ find = "mass = 190"
 replace = "mass = 180"
 ```
 
-Despite its historical name, `site_edit` works on text files generally. `find` must match exactly once. Omitting `replace` removes the matched text. Use `append` to add a block at the end. Use `spawner_display` on a machine replacement if an existing F10 entry needs a label. Generated files go in `mods/.cache/`.
+Despite its historical name, `site_edit` works on text files generally. `find` must match exactly once. Omitting `replace` removes the matched text. Use `append` to add a block at the end. Use `spawner_display` on a machine replacement if an existing F10 entry needs a label. A mod whose trailers have their own control seat can list them with `[[spawner_trailer]]` (`trailer = "<id>"`, optional `combination = "<id>"` for a truck-and-trailer row to hide while that trailer is offered) so F10 shows them under Trailers. Generated files go in `mods/.cache/`.
 
 ## Plugins and settings
 

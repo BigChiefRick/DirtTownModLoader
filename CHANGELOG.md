@@ -1,5 +1,10 @@
 # Changelog
 
+## 4.0.5
+
+- The F10 Trailers tab no longer has built-in mod IDs. A mod lists its own trailers with `[[spawner_trailer]]` in its mod.toml (`trailer`, optional `combination`). See [the mod format](docs/MOD_FORMAT.md).
+- Same game builds as 4.0.4.
+
 ## 4.0.4
 
 - Added staging3 `a6b08be93651` (Steam 27427751), the December 15 staging3 update. The earlier staging3 `2d4db417ddf2`, public `25c710534b58`, staging2 `3c3449b46d64` and the older builds stay supported, with SDK v5.

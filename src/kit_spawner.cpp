@@ -172,16 +172,13 @@ const uint64_t kTabType[] = { 0x100, 0x101, 0x102 };
 // The station classifies a trailer with its own control seat as a vehicle.
 // Only group it on the F10 sheet. Ordering still uses the original Row::type.
 bool OnSpawnerTab(const Row& row, int tab, const std::vector<Row>& rows, bool returning=false) {
+    // Mods list their trailers with [[spawner_trailer]] in their mod.toml (manifest.cpp).
     if (!row.mod.empty()) {
-        static constexpr struct { const char* trailer; const char* combination; } pairs[] = {
-            { "ln_lowboy", "k379_lowboy" }, { "ln_flatbed", "k379_flatbed" },
-            { "ln_tanker", "k379_tanker" }, { "ln_enddump", "k379_enddump" }
-        };
-        for (const auto& pair : pairs) {
-            if (!strcmp(row.name, pair.trailer)) return tab == 2;
-            if (!returning && !strcmp(row.name, pair.combination) &&
+        for (const auto& pair : kit::SpawnerTrailers()) {
+            if (pair.trailer == row.name) return tab == 2;
+            if (!returning && !pair.combination.empty() && pair.combination == row.name &&
                 std::any_of(rows.begin(), rows.end(), [&](const Row& other) {
-                    return !other.mod.empty() && !strcmp(other.name, pair.trailer);
+                    return !other.mod.empty() && pair.trailer == other.name;
                 })) return false;
         }
     }

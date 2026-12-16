@@ -15,7 +15,7 @@ using namespace kbr;
 namespace {
 struct Row { const char *key,*display,*lower; uint64_t type; };
 Row rows[]={{"truck",nullptr,nullptr,0x100},{"keemm4_379_tractor",nullptr,nullptr,0x100},
-            {"ln_lowboy",nullptr,nullptr,0x100},{"ln_flatbed",nullptr,nullptr,0x102}};
+            {"mod_lowboy",nullptr,nullptr,0x100},{"mod_flatbed",nullptr,nullptr,0x102}};
 std::set<std::string> board;
 uintptr_t lookup(uintptr_t s,const char* key,uint64_t n){
     return board.count(std::string(key,n))?s+64:s+8;
@@ -43,14 +43,14 @@ int main(){
     name("delivered_keemm4_379_tractor_2");
     assert(Claim(site,0));assert(Claim(site,0));
     assert(board.count("keemm4_379_tractor"));
-    name("ln_lowboy");owner[0]=2;
-    assert(!Claim(site,0) && owner[0]==2 && FindOwned(site,"ln_lowboy")==UINT64_MAX);
+    name("mod_lowboy");owner[0]=2;
+    assert(!Claim(site,0) && owner[0]==2 && FindOwned(site,"mod_lowboy")==UINT64_MAX);
     state[0]=0;owner[0]=0;assert(!Claim(site,0) && !owner[0]);
-    state[0]=2;scene[0x15e98]=1;assert(!RegisterLocal(site,"ln_lowboy"));
-    scene[0x15e98]=0;assert(Claim(site,0) && owner[0]==1 && board.count("ln_lowboy"));
-    name("ln_flatbed_old");assert(!RegisterLocal(site,"ln_flatbed"));
-    name("ln_flatbed");assert(!RegisterLocal(site,"unlisted"));
-    assert(Claim(site,0) && board.count("ln_flatbed"));
+    state[0]=2;scene[0x15e98]=1;assert(!RegisterLocal(site,"mod_lowboy"));
+    scene[0x15e98]=0;assert(Claim(site,0) && owner[0]==1 && board.count("mod_lowboy"));
+    name("mod_flatbed_old");assert(!RegisterLocal(site,"mod_flatbed"));
+    name("mod_flatbed");assert(!RegisterLocal(site,"unlisted"));
+    assert(Claim(site,0) && board.count("mod_flatbed"));
     name("truck");assert(!RegisterLocal(site,"truck"));
     assert(board.size()==3);
     puts("PASS staging3 local station ownership, duplicate, foreign, world, online and unknown rows");

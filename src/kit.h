@@ -20,6 +20,10 @@ void LoadMods(const std::filesystem::path& game, std::map<std::string, std::stri
 struct SpawnerReplacement { std::string display, mod; };
 // A staging machine override can supply a label for its existing F10 row.
 const SpawnerReplacement* FindSpawnerReplacement(const char* id);
+// [[spawner_trailer]] in a mod.toml: a trailer row for the F10 Trailers tab, and optionally the
+// combination row that is hidden from Machines while that trailer is in the catalog.
+struct SpawnerTrailer { std::string trailer, combination; };
+const std::vector<SpawnerTrailer>& SpawnerTrailers();
 
 // Start requested runtime services only on a recognized build.
 const std::vector<std::string>& EventMods();

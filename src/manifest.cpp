@@ -294,6 +294,7 @@ struct Edit {
 std::map<fs::path, TDoc> manifests;
 
 std::map<std::string, SpawnerReplacement> g_spawnerReplacements;
+std::vector<SpawnerTrailer> g_spawnerTrailers;
 
 bool Skipped(const std::string& rel, bool topLevel) {   // files of a kit mod that are not game files
     std::string l = Lower(rel);
@@ -396,6 +397,12 @@ void LoadMods(const fs::path& game, std::map<std::string, std::string>& over, Lo
             }
             if (!st.empty()) cfg::Declare(dn.c_str(), name.c_str(), st);
         }
+        if (auto it = doc.arrays.find("spawner_trailer"); it != doc.arrays.end())
+            for (auto& t : it->second) {
+                SpawnerTrailer s{ GetS(t, "trailer"), GetS(t, "combination") };
+                if (s.trailer.empty()) { Log("mod %s: spawner_trailer needs a trailer id, skipped", name.c_str()); continue; }
+                g_spawnerTrailers.push_back(s);
+            }
         int ne = 0;
         if (auto it = doc.arrays.find("site_edit"); it != doc.arrays.end())
             for (auto& t : it->second) {
@@ -485,6 +492,7 @@ void LoadMods(const fs::path& game, std::map<std::string, std::string>& over, Lo
 }
 
 const std::vector<std::string>& EventMods() { return g_codeMods; }
+const std::vector<SpawnerTrailer>& SpawnerTrailers() { return g_spawnerTrailers; }
 std::string ModName(const fs::path& dir) {
     auto id = U8(dir.filename());
     auto it = g_names.find(Lower(id));

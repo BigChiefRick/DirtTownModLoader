@@ -1,4 +1,4 @@
-Dirt Town Mod Loader 4.0.4 | Windows x64
+Dirt Town Mod Loader 4.0.5 | Windows x64
 
 This release adds staging3 build a6b08be93651 (Steam 27427751).
 It retains public build 25c710534b58 (Steam 27366926).
