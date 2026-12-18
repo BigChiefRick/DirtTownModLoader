@@ -57,6 +57,9 @@ with tempfile.TemporaryDirectory(dir=build,prefix='version-') as tmp:
                 if 'Dirt Town 0.2.0 a6b08be93651' in log:
                     assert 'simulators site+0x158B8, spawn beside game+0xD65120' in log, log
                     assert 'get cell +0x8FA430, set cell +0x913E70, grid fields +0x0' in log, log
+                if 'Dirt Town 0.2.0 6b14b4017d86' in log:
+                    assert 'simulators site+0x15958, spawn beside game+0xD70B20' in log, log
+                    assert 'get cell +0x9045B0, set cell +0x91DFF0, grid fields +0x0' in log, log
             if name in ('dev','all'):
                 assert 'Developer footer unavailable' not in log, log
             if name == 'all':

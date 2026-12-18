@@ -266,6 +266,14 @@ void FindSession() {
         if (!memcmp(g_ib+0xD65120,"\x53\x48\x83\xEC\x40\x49\x89\xCA\x49\x89\xD3\x4C\x89\xC3\x80\xB9\x58\x60\x01\x00",20))
             g_ss.spawnBeside=0xD65120;
     }
+    // Staging3 27489676: as a6b08be93651, the site's fields 0xA0 later.
+    if (g_api && g_api->game_id && !strcmp(g_api->game_id, "6b14b4017d86") &&
+        g_ss.online==0x160F8 && g_ss.player==0x15954 && g_textHi>0xD70B40) {
+        if (!memcmp(g_ib+0xD654E5,"\x48\x8B\x96\x58\x59\x01\x00",7))
+            g_ss.owners=0x15958;
+        if (!memcmp(g_ib+0xD70B20,"\x53\x48\x83\xEC\x40\x49\x89\xCA\x49\x89\xD3\x4C\x89\xC3\x80\xB9\xF8\x60\x01\x00",20))
+            g_ss.spawnBeside=0xD70B20;
+    }
     auto sane = [](std::uint32_t d) { return d >= 0x1000 && d < 0x40000; };
     if (!sane(g_ss.online) || !sane(g_ss.player)) g_ss = {};
     Log("luau: sessions: in-session flag site+0x%X, this game's player site+0x%X, simulators site+0x%X, spawn beside "
@@ -941,6 +949,13 @@ void FindTerrainEdit() {
         !memcmp(g_ib+0x914478,"\xE8\xF3\xF9\xFF\xFF",5)) {
         g_setCell=0x913E70;
         g_gridOff=0x39D0;
+    }
+    if (g_api && g_api->game_id && !strcmp(g_api->game_id,"6b14b4017d86") &&
+        g_getCell==0x9045B0 && !g_gridShift && g_textHi>0x91E600 &&
+        !memcmp(g_ib+0x91DFF0,"\x41\x57\x41\x56\x41\x55\x41\x54\x55\x57\x56\x53\x48\x83\xEC\x48",16) &&
+        !memcmp(g_ib+0x91E5F8,"\xE8\xF3\xF9\xFF\xFF",5)) {
+        g_setCell=0x91DFF0;
+        g_gridOff=0x39F0;
     }
     Log("luau: terrain edits: get cell +0x%X, set cell +0x%X, grid fields +0x%X%s", g_getCell, g_setCell, g_gridShift,
         g_getCell && g_setCell ? "" : ": NOT found, terrain.dig/fill/flatten are off");

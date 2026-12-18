@@ -1,5 +1,11 @@
 # Changelog
 
+## 4.0.6
+
+- Added staging3 `6b14b4017d86` (Steam 27489676), the December 17 staging3 update. The earlier staging3 `a6b08be93651` and `2d4db417ddf2`, public `25c710534b58`, staging2 `3c3449b46d64` and the older builds stay supported, with SDK v5.
+- Updated the station, HUD, camera, terrain, session and spawn bindings for the new build.
+- Native plugins need their own update for `6b14b4017d86`: Cab Screen 2.5.0, Diesel Smoke 2.1.8 and Dirt Town Trainer 1.6.0.
+
 ## 4.0.5
 
 - The F10 Trailers tab no longer has built-in mod IDs. A mod lists its own trailers with `[[spawner_trailer]]` in its mod.toml (`trailer`, optional `combination`). See [the mod format](docs/MOD_FORMAT.md).

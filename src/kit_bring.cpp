@@ -190,13 +190,29 @@ const Build kA6b0 = { "a6b08be93651",
     "4157415641554154555756534881ec48", "41554154555756534883ec28488b7110", "534c8b51104c8b49184989cb4989d04d",
     "488b014883c1104839c8740c4889c1e9", nullptr, nullptr, nullptr,
     "4157415641554154555756534881ecb8", "4157415641554154555756534881ec58", "41b8" };
-const Build* const kLightBuilds[] = { &kD688, &k6567, &k48a7, &k5c25, &k4b79, &k3c34, &k25c7, &k2d4d, &kA6b0 };
+// Staging3 27489676. Mapped from a6b08be93651: the site's fields moved +0x40..+0xB0, a machine's +0x40, same routines.
+const Build kB6b1 = { "6b14b4017d86",
+    0x154A0, 0x1589C, 0x15954, 0x153D0, 0x171E4, 0x11198, 0x122F0, 0x158A0, 0x13620, 0x111B0, 0x15BF0, 0x15C08, 0x1170,
+    0xD730A0, 0xD748F0, 0xD841F0, 0x1102C60, 0x1BB09C0, 0x1BB0AE0, 0x1CFCDE0, 0xD74B60, 0xD750A0, 0xD824F5, 0xD8252A,
+    0xD3EF40, 0xFE4920, 0xD42890,
+    0xD7C620, 0x10EE500, 0x1114AA0, 0xD79990, 0x13A00C0, 0x1CED6B0, 0x1CB47F0, 0, 0, 0,
+    0, 0xD7C060, 0xD6E180, 0xD77270,
+    0xD9CEE0, 0x55AE70, 0x55AFF2,
+    "4157415641554154555756534881ec38", "4154555756534881ecb0000000c5f811", "555756534881ece8000000488d9c24cf",
+    "4157415641554154555756534881ec28", "56534883ec58c5f811742440488b0248", "4883ec78c5f811742450c5f8117c2460", "e9dbffffff9090909090909090909090", "4154555756534883ec10c5f811342448",
+    "5756534881ecb0000000c5f811b42480", "4883ec384989ca83b9a0580100027410", "4157415641554154555756534881ec68", "c5e057db448b81a82c0000c5fa10a19c",
+    "4157415641554154555756534883ec68", "534883ec30488b81a854010089d3488b", "534883ec304c89c34989d08b91545901",
+    "4157415641554154555756534881ec48", "41554154555756534883ec28488b7110", "534c8b51104c8b49184989cb4989d04d",
+    "488b014883c1104839c8740c4889c1e9", nullptr, nullptr, nullptr,
+    "4157415641554154555756534881ecb8", "4157415641554154555756534881ec58", "41b8" };
+const Build* const kLightBuilds[] = { &kD688, &k6567, &k48a7, &k5c25, &k4b79, &k3c34, &k25c7, &k2d4d, &kA6b0, &kB6b1 };
 // What only the staging3 builds have: the online flag, the game's string allocator, the stock unlock's insert of
 // an owned row (its call site and the routine).
 struct Staging3 { const Build* b; uint32_t online, alloc, ownSite; const char* hOwnSite; uint32_t insert; };
 const Staging3 kStaging3[] = {
     { &k2d4d, 0x15E98, 0x1CC2B00, 0xD5E81A, "498d8d50100100e8eacbfbff", 0xD1B410 },
     { &kA6b0, 0x16058, 0x1CE5A00, 0xD6E09A, "498d8d70110100e8aacefbff", 0xD2AF50 },
+    { &kB6b1, 0x160F8, 0x1CFCE40, 0xD79A9A, "498d8db0110100e8aacffbff", 0xD36A50 },
 };
 const Staging3* S3Of(const Build* b) { for (auto& s : kStaging3) if (s.b == b) return &s; return nullptr; }
 const Build* B = &kD688;
