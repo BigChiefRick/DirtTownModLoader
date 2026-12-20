@@ -1155,6 +1155,13 @@ bool InitWith(uint8_t* ib, uint8_t* flag, kit::bring::LogFn log, const Build& b)
 // PlayerPos is part of the SDK even when the player leaves F10 off.
 bool kit::bring::InitPosition(std::uint8_t* ib, const char* id) {
     kbr::g_ib = ib;
+    // Position-only support. The new machine span is incompatible with the old station functions.
+    if (!strcmp(id, "8bc760ee0dcf")) {
+        constexpr uint32_t centre = 0x1BE01D0;
+        if (!kbr::Is(centre, "56534883ec58c5f811742440488b0248")) return false;
+        kbr::Centre = (kbr::CentreFn)(ib + centre);
+        return true;
+    }
     for (auto* b : kbr::kLightBuilds) {
         if (strcmp(id, b->id)) continue;
         if (!kbr::Is(b->centre, b->hCentre)) return false;

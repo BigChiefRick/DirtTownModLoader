@@ -186,11 +186,22 @@ float ApiNoticeBottom() { return ModLoaderNoticeBottom(); }
 // ---- the site
 template <class T> T At(std::uintptr_t a) { return *(const T*)a; }
 // the site's figures for this build (ml::SetSite): the kit build's by default
-struct SiteOffsets { bool known = true; bool light = false; std::uint32_t machines = 0x14EE0, seat = 0x152EC, player = 0x153B4, walkers = 0x14E10; };
+struct SiteOffsets { bool known = true; bool light = false; bool countedMachines = false; std::uint32_t machines = 0x14EE0, seat = 0x152EC, player = 0x153B4, walkers = 0x14E10; };
 SiteOffsets g_site;
+// The public December 20 build stores {data, size}. Older builds store {begin, end}.
+std::uintptr_t MachineList(std::uintptr_t s, std::uintptr_t& b) {
+    b = At<std::uintptr_t>(s + g_site.machines);
+    auto size = At<std::uintptr_t>(s + g_site.machines + 8);
+    if (!b) return 0;
+    if (!g_site.countedMachines) {
+        if (size < b || (size - b) % sizeof(b)) return 0;
+        size = (size - b) / sizeof(b);
+    }
+    return size <= 4096 ? size : 0;
+}
 std::uintptr_t MachineAt(std::uintptr_t s, std::int64_t n) {
-    std::uintptr_t b = At<std::uintptr_t>(s + g_site.machines), e = At<std::uintptr_t>(s + g_site.machines + 8);
-    if (n < 0 || !b || e < b || (e - b) / 8 > 4096 || (std::uint64_t)n >= (e - b) / 8) return 0;
+    std::uintptr_t b = 0;
+    if (n < 0 || (std::uint64_t)n >= MachineList(s, b)) return 0;
     return At<std::uintptr_t>(b + (std::uint64_t)n * 8);
 }
 std::uintptr_t ControlledImpl(std::uintptr_t s) { return MachineAt(s, At<int>(s + g_site.seat)); }
@@ -241,9 +252,8 @@ int ApiMachineName(std::uintptr_t m, char* out, int n) {
 int MachineCount(std::uintptr_t s) {
     if (!s || !g_site.known) return 0;
     __try {
-        std::uintptr_t b = At<std::uintptr_t>(s + g_site.machines), e = At<std::uintptr_t>(s + g_site.machines + 8);
-        if (!b || e < b || (e - b) / 8 > 4096) return 0;
-        return (int)((e - b) / 8);
+        std::uintptr_t b = 0;
+        return (int)MachineList(s, b);
     } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
 }
 std::uintptr_t Machine(std::uintptr_t s, int n) {
@@ -418,13 +428,18 @@ void StartServices() {
     // Session metadata is shared by the native API and vehicle delivery. Ordinary
     // native plugins do not need to register any libraries with the script VM.
     luau::InitSession(g_game, Log, &g_api);
+    if (cfg::Features().luau && g_api.game_id && !strcmp(g_api.game_id, "8bc760ee0dcf")) {
+        Log("Extended Luau unavailable on 8bc760ee0dcf");
+        return;
+    }
     if (cfg::Features().luau && luau::Init(g_game, Log, &g_api)) g_api.luau = luau::Api();
     if (cfg::ModderMode()) inspector::Init(g_game, Log);
 }
 void EngineOn() { g_api.engine = 1; }
 void SetPosSlot(int slot) { g_posSlot = slot; }
 int PosSlot() { return g_posSlot; }
-void SetSite(bool known, std::uint32_t machines, std::uint32_t seat, std::uint32_t player, std::uint32_t walkers) {
+void SetSite(bool known, std::uint32_t machines, std::uint32_t seat, std::uint32_t player, std::uint32_t walkers, bool countedMachines) {
+    g_site.countedMachines = countedMachines;
     g_site.known = known; g_site.light = known;
     g_site.machines = machines; g_site.seat = seat; g_site.player = player; g_site.walkers = walkers;
 }

@@ -1,5 +1,11 @@
 # Game builds
 
+### Steam 27535554 (8bc760ee0dcf), fork build 4.0.6-rick.27535554.1
+
+The game now stores machine lists as a pointer and count. The HUD callbacks read the site from r14. The loader supports tick, frame, draw item, cab screen and camera hooks on this executable. The station and extended Luau remain unavailable. Multiplayer has not been tested. Keep existing plugin build checks in place.
+
+Thanks to the contributor who mapped candidate addresses in [upstream issue 11](https://github.com/veilednet/DirtTownModLoader/issues/11).
+
 Use the build ID visible in the menu or the first lines of `mods/modloader.log`. Several builds share a version number. Steam branch names can change.
 
 | Recognized build IDs | Machine format |

@@ -7,13 +7,13 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 BUILD = ROOT / "build/v4"
-RELEASE = "4.0.6"
+RELEASE = "4.0.6-rick.27535554.1"
 IMGUI = "third_party/imgui-1.92.9-docking"
 
 
 def bundles():
     dll = (BUILD / "version.dll").read_bytes()
-    version = RELEASE.partition("-")[0]
+    version = RELEASE
     if (b"DT-MOD-LOADER-VERSION=" + version.encode() + b";" not in dll
             or RELEASE.encode("utf-16-le") not in dll):
         raise ValueError("Unexpected loader build. Run build.bat and check RELEASE.")
